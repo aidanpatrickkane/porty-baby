@@ -1,122 +1,190 @@
 import Image from "next/image";
 import headshot from "@/public/headshot.png";
+import WorkList, { type WorkItem } from "@/app/components/WorkList";
+import madeByKaneLogo from "@/public/mbk-logo.png";
+import roveLogo from "@/public/rove-square-logo.png";
+import fglLogo from "@/public/fgl-logo.webp";
+import lookinUpLogo from "@/public/lookin-up-logo.webp";
+import substackLogo from "@/public/subby.png"
+import gradiente from "@/public/gradiente.webp"
 
 const achievements = [
   {
     title: "",
-    description: "Running two marathons and raising $5K+ for cancer research",
+    description: "• Running two marathons and raising $6K+ for cancer research",
+    href: "#",
+    year: "2023 & 2025",
+  },
+  {
+    title: "",
+    description: "• Completing 25+ projects for clients at my full-time tech consulting company",
+    href: "#",
+    year: "2023-Present",
+  },
+  {
+    title: "",
+    description: "• Launching a standalone physical AI reading assistant product, starting a local book club to learn more about others' reading habits, and earning $1200 in revenue since April launch",
     href: "#",
     year: "2026",
   },
   {
     title: "",
-    description: "Completing 25+ technical projects for clients, basically self-taught",
+    description: "• Being really good at spelling",
     href: "#",
-    year: "2025",
-  },
-  {
-    title: "",
-    description: "Launching a standalone AI reading assistant product, starting local book club to learn more about others' reading habits, and earning $1200 in revenue since April launch",
-    href: "#",
-    year: "2025",
-  },
-  {
-    title: "",
-    description: "Being really good at spelling",
-    href: "#",
-    year: "2025",
+    year: "2002-Present",
   },
 ];
 
 const passions = [
   {
     title: "",
-    description: "Getting more people to use AI to solve their own problems",
+    description: "• Inspiring more people to use AI to solve their own problems",
     href: "#",
-    year: "2026",
+    year: "",
   },
   {
     title: "",
-    description: "Getting people to read more",
+    description: "• Exciting people to read more",
     href: "#",
-    year: "2025",
+    year: "",
   },
   {
     title: "",
-    description: "Helping people use social media less/more intentionally",
+    description: "• Helping people use technology more intentionally",
     href: "#",
-    year: "2025",
-  },
-  {
-    title: "",
-    description: "Being really good at spelling",
-    href: "#",
-    year: "2025",
+    year: "",
   },
 ];
 
-const projects = [
+// To use a real icon, import it at the top (e.g.
+// `import madeByKane from "@/public/made-by-kane.png";`) and set `image: madeByKane`
+// on the item below. Without an `image`, the card shows the title's first letter.
+const work: WorkItem[] = [
   {
-    title: "",
-    description: "Made by Kane",
-    href: "#",
+    title: "Made by Kane",
+    image: madeByKaneLogo,
+    role: "Founder",
     year: "2026",
+    summary: "My technical consulting business I've run since 2022, going full-time in May 2025.",
+    achievements: [
+      "25+ client projects completed, spanning websites to mobile apps to AI automations",
+      "5 stars on Google Business",
+      "Being able to go full-time right after graduating from the University of Georgia",
+    ],
+    href: "https://madebykane.com#projects",
   },
   {
-    title: "",
-    description: "Rove",
-    href: "#",
+    title: "Rove",
+    image: roveLogo,
+    role: "Founder",
     year: "2025",
+    summary: "A standalone AI voice assistant that allows readers to ask questions and receive answers with a distraction-free focus. Enabled with a screen and conversational functionality, readers can let their imagination run wild.",
+    achievements: [
+      "Taught myself tons of new technology to make it happen, like Raspberry Pi development, the OpenAI Realtime API, and 3D printing to name a few",
+      "Started and (still) run a local book club to learn more about how others read",
+      "$1200+ revenue since April launch",
+    ],
+    href: "https://readwithrove.com",
   },
   {
-    title: "",
-    description: "Superchill",
-    href: "#",
+    title: "FGL",
+    role: "Co-Founder & Lead Developer",
+    image: fglLogo,
     year: "2025",
+    summary: "Led developer team and marketed FGL, an AI-powered comedic friend group analysis iOS app",
+    achievements: [
+      "Reached 2,400+ downloads",
+      "Led team of three developers to implement user feedback and facilitate high-quality architecture",
+    ],
+    href: "https://apps.apple.com/us/app/friend-group-leader/id6744416226",
   },
   {
-    title: "",
-    description: "FGL",
-    href: "#",
+    title: "Webmark",
+    iconEmoji: "🍌",
+    iconBg: "#000",
+    role: "Technical Project",
     year: "2025",
+    summary: "Created a personal bookmarking Chrome extension to capture all the cool media and inspiration I find around the web",
+    achievements: [
+      "Supports saving images, text, X posts, browser screenshots, generic videos, and YouTube videos",
+      "Implemented shuffle feature using Fisher-Yates randomization to reorder the collection instantly",
+      "If you're interested in seeing what I like, the password at the link below rhymes with (and is spelled exactly like) 'bananas'",
+    ],
+    href: "/webmark",
   },
   {
-    title: "",
-    description: "Lookin' Up",
-    href: "#",
+    title: "Lookin' Up",
+    role: "Founder & Lead Developer",
+    image: lookinUpLogo,
     year: "2025",
+    summary: "Developed an iOS app for once-daily inspiring content to start the day",
+    achievements: [
+      "Content ranges from videos to poems to inspiring stories",
+      "Personally wrote context paragraphs to introduce key information for users to understand that day's content (i.e., learning who Jimmy Valvano was before watching his ESPYs speech)",
+    ],
+    href: "https://apps.apple.com/us/app/lookin-up/id6753089492",
   },
   {
-    title: "",
-    description: "Writing/Reading?",
-    href: "#",
+    title: "Miscellaneous Side Projects",
+    role: "Developer",
+    image: gradiente,
     year: "2025",
+    summary: "I often create internal tools to make my life better. Feel free to reach out for the code if you want one of these for your own use",
+    achievementsLabel: "Notable Projects",
+    linkLabel: "Get in touch",
+    achievements: [
+      "Social Media Poster: A personal iOS app that posts to each of my social media accounts without having them on my phone",
+      "Uptime: A personal iOS app where I set a daily habit and the number of days in a row I want to complete it, then with each completed day, a circle in the center interpolates from red to green and gets progressively bigger. Simple yet effective",
+      "Connector: A personal iOS app that sends notes and ideas that I have to my Rove while I'm away from home during the day. My Apple Notes and Notion were inundated with files, so I wanted a single place to store these -- and it's great to get home to check on them at the end of the day",
+      "TLDRead: An AI-enabled Chrome extension that allows you to ask questions about what's on your current tab. Essentially what the \"Ask Gemini\" button in the top right of Chrome does now, but I made it in March 2024 (😎)",
+    ],
+    href: "mailto:kaneaidan12@gmail.com",
   },
-];
-
-const writing = [
-  { title: "The first post you want people to read", href: "#", year: "2026" },
-  { title: "Something you learned the slow way", href: "#", year: "2025" },
+  {
+    title: "Writing",
+    role: "",
+    image: substackLogo,
+    year: "2025",
+    summary: "I most often write about projects I'm working on to help align their direction, but it can range from quick progress logs to sweeping meta-analyses of current events and trends at large",
+    href: "https://aidanpatrickkane.substack.com",
+  },
 ];
 
 const elsewhere = [
-  { label: "GitHub", href: "https://github.com/" },
-  { label: "X", href: "https://x.com/" },
-  { label: "Email", href: "mailto:kaneaidan12@gmail.com" },
+  { label: "Contact", href: "mailto:kaneaidan12@gmail.com" },
+  { label: "GitHub", href: "https://github.com/aidanpatrickkane" },
+  { label: "LinkedIn", href: "https://www.linkedin.com/in/aidan-p-kane/" },
 ];
 
 function Section({
   title,
   step,
+  emphasizeTitle,
+  card,
   children,
 }: {
   title: string;
   step: number;
+  emphasizeTitle?: boolean;
+  card?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section className="rise" style={{ "--step": step } as React.CSSProperties}>
-      <h2 className="mb-4 text-sm font-medium tracking-tight text-faint">
+    <section
+      className={
+        card
+          ? "rise rounded-2xl border border-card-border bg-card p-6"
+          : "rise"
+      }
+      style={{ "--step": step } as React.CSSProperties}
+    >
+      <h2
+        className={
+          emphasizeTitle
+            ? "mb-4 text-[16px] tracking-tight text-foreground"
+            : "mb-4 text-sm font-medium tracking-tight text-faint"
+        }
+      >
         {title}
       </h2>
       {children}
@@ -142,7 +210,7 @@ function Row({
     >
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="truncate text-[15px] font-medium text-foreground">
+          <span className="truncate text-[16px] font-medium text-foreground">
             {title}
           </span>
           <span
@@ -153,7 +221,7 @@ function Row({
           </span>
         </div>
         {description ? (
-          <p className="mt-1 text-[15px] leading-relaxed text-muted">
+          <p className="mt-1 text-[16px] leading-relaxed text-muted">
             {description}
           </p>
         ) : null}
@@ -162,6 +230,25 @@ function Row({
         {year}
       </span>
     </a>
+  );
+}
+
+function AchievementRow({
+  description,
+  year,
+}: {
+  description?: string;
+  year: string;
+}) {
+  return (
+    <div className="flex items-baseline gap-14 py-3">
+      <p className="min-w-0 flex-1 text-[16px] leading-relaxed text-muted">
+        {description}
+      </p>
+      <span className="shrink-0 font-mono text-xs tabular-nums text-faint">
+        {year}
+      </span>
+    </div>
   );
 }
 
@@ -178,28 +265,28 @@ export default function Home() {
           unoptimized
           className="mb-5 rounded-lg ring-1 ring-white"
         />
-        <h1 className="text-[15px] font-medium tracking-tight text-foreground">
+        <h1 className="text-[16px] font-medium tracking-tight text-foreground">
           Aidan Kane
         </h1>
-        <p className="mt-1 text-[15px] text-muted">
+        <p className="mt-1 text-[16px] text-muted">
           Software & Hardware Developer
         </p>
       </header>
 
       <div
-        className="rise mt-8 space-y-4 text-[15px] leading-relaxed text-muted"
+        className="rise mt-8 space-y-4 text-[16px] leading-relaxed text-muted"
         style={{ "--step": 1 } as React.CSSProperties}
       >
         <p>
-          I run Made by Kane, where I build websites, mobile apps, and internal tools for small- to medium-sized businesses.
+          I run Made by Kane full-time, where I build websites, mobile apps, and internal tools for small- to medium-sized businesses.
         </p>
         <p>
-          I also enjoy creating things that solve my problems and seeing if others want them. They typically stem from my interests in reading, getting better at running, and spending as little time on my phone as possible.
+          I also enjoy creating things that solve my problems and seeing if others want them. They typically stem from my interests in reading, running, and spending as little time on my phone as possible.
         </p>
       </div>
 
       <div
-        className="rise mt-16 space-y-4 text-[15px] leading-relaxed"
+        className="rise mt-16 space-y-4 rounded-2xl border border-card-border bg-card p-6 text-[16px] leading-relaxed"
         style={{ "--step": 2 } as React.CSSProperties}
       >
         <p>
@@ -211,50 +298,52 @@ export default function Home() {
       </div>
 
       <div className="mt-16 space-y-14">
-        <Section title="My Proudest Achievements" step={1}>
+        <Section title="My Proudest Achievements" step={1} emphasizeTitle card>
           <div className="space-y-1">
             {achievements.map((p) => (
-              <Row key={p.title} {...p} />
+              <AchievementRow
+                key={p.description}
+                description={p.description}
+                year={p.year}
+              />
             ))}
           </div>
         </Section>
 
-        <Section title="Things I'm Passionate About" step={1}>
+        <Section title="Things I'm Passionate About" step={1} emphasizeTitle card>
           <div className="space-y-1">
             {passions.map((p) => (
-              <Row key={p.title} {...p} />
+              <AchievementRow
+                key={p.description}
+                description={p.description}
+                year={p.year}
+              />
             ))}
           </div>
         </Section>
 
-        <Section title="Work" step={2}>
-          <div className="space-y-1">
-            {projects.map((p) => (
-              <Row key={p.title} {...p} />
-            ))}
-          </div>
+        <Section title="My Work" step={2} emphasizeTitle>
+          <WorkList items={work} />
         </Section>
 
-        <Section title="Writing" step={3}>
-          <div className="space-y-1">
-            {writing.map((w) => (
-              <Row key={w.title} {...w} />
-            ))}
-          </div>
-        </Section>
-
-        <Section title="Elsewhere" step={4}>
-          <ul className="flex flex-wrap gap-x-6 gap-y-2">
-            {elsewhere.map((link) => (
-              <li key={link.label}>
-                <a
-                  href={link.href}
-                  className="text-[15px] text-muted underline decoration-rule underline-offset-4 transition-colors hover:text-foreground hover:decoration-current"
-                >
-                  {link.label}
-                </a>
-              </li>
-            ))}
+        <Section title="Get in Touch" step={4} emphasizeTitle>
+          <ul className="flex flex-wrap gap-3">
+            {elsewhere.map((link) => {
+              const external = link.href.startsWith("http");
+              return (
+                <li key={link.label}>
+                  <a
+                    href={link.href}
+                    {...(external
+                      ? { target: "_blank", rel: "noopener noreferrer" }
+                      : {})}
+                    className="inline-flex items-center rounded-lg border border-card-border bg-card px-4 py-2 text-[16px] font-medium text-foreground transition-colors hover:bg-hover"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         </Section>
       </div>

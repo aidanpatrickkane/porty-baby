@@ -1,0 +1,391 @@
+/* Scoped styles for the /webmark ("Superchill") moodboard page.
+   Ported from the original standalone HTML page. Fonts (--font-inter,
+   --font-lora) are provided by app/webmark/layout.tsx via next/font. */
+
+.page {
+  min-height: 100vh;
+  background-color: black;
+  color: white;
+  font-family: var(--font-inter), sans-serif;
+}
+
+/* Nav — the morphing shuffle shape, centered.
+   The shape sits vertically centered in the header band above the grid:
+   space above = padding-top; space below = padding-bottom + the grid's own
+   30px padding-top. To move the shape up/down, change `padding-top` here. */
+.nav {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: transparent;
+  padding-top: 30px;
+  padding-bottom: 0;
+}
+
+/* Morphing shuffle button (see MorphShuffle.tsx) */
+.morphButton {
+  background: none;
+  border: none;
+  padding: 0;
+  line-height: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease;
+}
+
+.morphButton:hover {
+  transform: scale(1.1);
+}
+
+.morphButton:active {
+  transform: scale(0.92);
+}
+
+.morphButton svg {
+  display: block;
+  overflow: visible;
+  transition: filter 0.2s ease;
+}
+
+.morphButton:hover svg {
+  filter: drop-shadow(0 0 9px rgba(255, 255, 255, 0.45));
+}
+
+/* Held while a shuffle is preloading the new top of the grid. Placed after
+   the hover rules so it wins at equal specificity. */
+.morphButtonActive,
+.morphButtonActive:hover {
+  transform: scale(0.88);
+  cursor: default;
+}
+
+/* Loading state */
+.loadingOverlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: black;
+  z-index: 500;
+}
+
+.spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.15);
+  border-top-color: #fff;
+  animation: webmark-spin 0.8s linear infinite;
+}
+
+@keyframes webmark-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loadingText {
+  font-family: var(--font-inter), sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.45);
+  letter-spacing: 0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Grid fades in as one unit once its images have decoded. */
+.gridReveal {
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.gridReveal.revealed {
+  opacity: 1;
+}
+
+/* Grid */
+.grid {
+  display: flex;
+  gap: 20px;
+  padding: 30px;
+  align-items: flex-start;
+}
+
+.column {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.mediaWrapper {
+  position: relative;
+  display: block;
+  text-decoration: none;
+}
+
+.grid img {
+  width: 100%;
+  border-radius: 6px;
+  display: block;
+  transition: box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.grid img:hover {
+  box-shadow: 0 4px 12px rgba(255, 255, 255, 0.3);
+}
+
+.grid video {
+  width: 100%;
+  border-radius: 6px;
+  display: block;
+  transition: box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.grid video:hover {
+  box-shadow: 0 4px 12px rgba(255, 255, 255, 0.3);
+}
+
+.grid iframe {
+  width: 100%;
+  height: 315px;
+  border-radius: 6px;
+  display: block;
+  border: 0;
+}
+
+.twitterContainer {
+  width: 100%;
+}
+
+/* Domain popup (shown on hover of media/text with a source link) */
+.domainPopup {
+  position: absolute;
+  background: rgba(30, 30, 30, 0.95);
+  backdrop-filter: blur(10px);
+  color: #e0e0e0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-family: var(--font-inter), sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  opacity: 0;
+  transform: translateY(5px);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+  z-index: 1001;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  bottom: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mediaWrapper:hover .domainPopup {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.domainPopup::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  right: -1px;
+  bottom: -1px;
+  background: linear-gradient(45deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
+  border-radius: 6px;
+  z-index: -1;
+}
+
+.externalIcon {
+  width: 10px;
+  height: 10px;
+  opacity: 0.8;
+  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.externalIcon::before {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+/* Text card */
+.textCard {
+  background-color: white;
+  color: #000;
+  padding: 40px 20px;
+  border-radius: 8px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  position: relative;
+  text-decoration: none;
+}
+
+.textCard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+}
+
+.textQuote {
+  font-family: var(--font-lora), serif;
+  font-size: 20px;
+  line-height: 1.6;
+  color: #000;
+  margin: 0;
+  max-width: 90%;
+  white-space: pre-wrap;
+  text-decoration: none;
+}
+
+.openingQuote,
+.closingQuote {
+  font-family: var(--font-lora), serif;
+  font-size: 48px;
+  line-height: 1;
+  color: #999;
+}
+
+.openingQuote {
+  margin-bottom: 15px;
+}
+
+.closingQuote {
+  margin-top: 15px;
+}
+
+/* Lightbox */
+.lightbox {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 1);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+}
+
+.lightbox img {
+  max-width: 90%;
+  max-height: 80%;
+  border-radius: 8px;
+  box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+}
+
+.lightbox video {
+  max-width: 90%;
+  max-height: 80%;
+  border-radius: 8px;
+  box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+}
+
+.lightboxText {
+  width: 60%;
+  max-height: 80vh;
+  overflow-y: auto;
+  background: white;
+  color: #000;
+  border-radius: 8px;
+  padding: 40px 30px;
+  box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+/* Password screen */
+.passwordScreen {
+  position: fixed;
+  inset: 0;
+  background: black;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  gap: 20px;
+}
+
+.passwordScreen h1 {
+  font-family: var(--font-lora), serif;
+  font-size: 28px;
+  color: white;
+  margin: 0;
+  letter-spacing: 0.5px;
+}
+
+.passwordScreen input {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.4);
+  color: white;
+  font-family: var(--font-inter), sans-serif;
+  font-size: 18px;
+  padding: 8px 4px;
+  text-align: center;
+  outline: none;
+  width: 220px;
+  letter-spacing: 2px;
+}
+
+.passwordScreen input::placeholder {
+  color: rgba(255, 255, 255, 0.25);
+  letter-spacing: 1px;
+}
+
+.passwordError {
+  font-family: var(--font-inter), sans-serif;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.5);
+  height: 20px;
+  transition: opacity 0.2s;
+}
+
+/* Responsive: single column on narrow screens */
+@media (max-width: 599px) {
+  .grid {
+    flex-direction: column;
+  }
+
+  .column {
+    width: 100%;
+  }
+
+  .domainPopup {
+    bottom: 15px;
+    right: 15px;
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+}
