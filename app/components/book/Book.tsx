@@ -6,6 +6,7 @@ import PageSlot from "./PageSlot";
 import CoverArt from "./CoverArt";
 import TableOfContents, { type TocEntry } from "./TableOfContents";
 import FlipLeaf from "./FlipLeaf";
+import TossLeaf from "./TossLeaf";
 import DogEar from "./DogEar";
 import bookSections from "./content";
 import usePaginatedPages from "./usePaginatedPages";
@@ -147,7 +148,12 @@ export default function Book() {
   );
 
   const openBook = useCallback(() => {
-    if (hasOpened) return;
+    // In single-page mode the reader can page back onto the cover with the
+    // book still "opened" — tapping the cover then reads as opening it again.
+    if (hasOpened) {
+      goTo(TOC_INDEX);
+      return;
+    }
     setHasOpened(true);
     everOpenedRef.current = true;
     goTo(TOC_INDEX);
@@ -174,9 +180,11 @@ export default function Book() {
 
   useEffect(() => {
     if (reduceMotion || hasOpened || everOpenedRef.current) return;
-    const t = setTimeout(() => openBook(), 700);
+    // Mobile's single-page cover benefits from a longer beat before the
+    // auto-open — the paired desktop spread keeps its original timing.
+    const t = setTimeout(() => openBook(), pagesPerView === 1 ? 1100 : 700);
     return () => clearTimeout(t);
-  }, [reduceMotion, hasOpened, openBook]);
+  }, [reduceMotion, hasOpened, openBook, pagesPerView]);
 
   const next = useCallback(() => goTo(pageIndex + pagesPerView), [goTo, pageIndex, pagesPerView]);
   const prev = useCallback(() => {
@@ -204,7 +212,12 @@ export default function Book() {
   let leftIndex = pageIndex;
   let rightIndex = pageIndex + 1;
   if (flip) {
-    if (flip.dir === "next") {
+    if (pagesPerView === 1) {
+      // Single-page mode tosses a full page on/off the stack: advancing shows
+      // the incoming page beneath the outgoing one as it flies off, while
+      // going back keeps the outgoing page put until the incoming one lands.
+      leftIndex = flip.dir === "next" ? flip.to : flip.from;
+    } else if (flip.dir === "next") {
       leftIndex = flip.from;
       rightIndex = flip.to + pagesPerView - 1;
     } else {
@@ -222,18 +235,26 @@ export default function Book() {
   // a turnable half shows a pointer cursor and clicking it turns (clicks on
   // links/buttons inside the page are left alone). From the first spread,
   // "previous" closes the book back to its cover.
+  // In single-page mode the dog-ears belong to the incoming page during a
+  // turn — like a real book, the fold on the next page exists before the turn
+  // finishes — so they stay mounted (they sit above the tossed leaf) and
+  // their availability is judged from the flip's destination. Mid-flip clicks
+  // are already no-ops (goTo bails while a flip is running). The paired
+  // spread keeps its original hide-during-flip behavior.
+  const displayIndex = flip ? flip.to : pageIndex;
   const canPrev =
     hasOpened &&
-    !flip &&
-    (pageIndex > minIndex(pagesPerView, hasOpened) ||
-      (paired && pageIndex === TOC_INDEX));
+    !(flip && paired) &&
+    (displayIndex > minIndex(pagesPerView, hasOpened) ||
+      (paired && displayIndex === TOC_INDEX));
   // A next-turn only exists if it actually lands on a new spread — on the
   // final spread the aligned target collapses back to the current index, so
   // no dog-ear (or click affordance) appears there.
   const canNext =
     hasOpened &&
-    !flip &&
-    clampAndAlign(pageIndex + pagesPerView, pagesPerView, hasOpened) > pageIndex;
+    !(flip && paired) &&
+    clampAndAlign(displayIndex + pagesPerView, pagesPerView, hasOpened) >
+      displayIndex;
   const hoverTurn =
     (hoveredSide === "left" && canPrev) || (hoveredSide === "right" && canNext);
 
@@ -289,7 +310,7 @@ export default function Book() {
                 >
                   {paired ? (
                     <>
-                      <div className="h-full w-1/2 border-r border-card-border">
+                      <div className="h-full w-1/2">
                         <PageSlot page={leftPage} pageNumber={leftIndex - 1} />
                       </div>
                       <div className="h-full w-1/2">
@@ -307,22 +328,46 @@ export default function Book() {
                   )}
                 </motion.div>
               </AnimatePresence>
+              {/* Spine rule as an overlay, not a page border: a real border-r
+                  would eat 1px of the left page's content width (border-box),
+                  making text wrap differently there than on the borderless
+                  flipping leaf and reflowing a word each turn. */}
+              {paired ? (
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-px bg-card-border"
+                />
+              ) : null}
             </div>
 
             <AnimatePresence>
               {flip ? (
-                <FlipLeaf
-                  key={`${flip.dir}-${flip.from}`}
-                  dir={flip.dir}
-                  fromIndex={flip.from}
-                  toIndex={flip.to}
-                  pagesPerView={pagesPerView}
-                  pages={pages}
-                  onDone={() => {
-                    setPageIndex(flip.to);
-                    setFlip(null);
-                  }}
-                />
+                pagesPerView === 1 ? (
+                  <TossLeaf
+                    key={`${flip.dir}-${flip.from}`}
+                    dir={flip.dir}
+                    fromIndex={flip.from}
+                    toIndex={flip.to}
+                    pages={pages}
+                    onDone={() => {
+                      setPageIndex(flip.to);
+                      setFlip(null);
+                    }}
+                  />
+                ) : (
+                  <FlipLeaf
+                    key={`${flip.dir}-${flip.from}`}
+                    dir={flip.dir}
+                    fromIndex={flip.from}
+                    toIndex={flip.to}
+                    pagesPerView={pagesPerView}
+                    pages={pages}
+                    onDone={() => {
+                      setPageIndex(flip.to);
+                      setFlip(null);
+                    }}
+                  />
+                )
               ) : null}
             </AnimatePresence>
 
@@ -331,10 +376,12 @@ export default function Book() {
                 side="prev"
                 active={hoveredSide === "left"}
                 onClick={prev}
-                label={paired && pageIndex === TOC_INDEX ? "Close book" : "Previous page"}
+                label={paired && displayIndex === TOC_INDEX ? "Close book" : "Previous page"}
               />
             ) : null}
-            {canNext ? (
+            {/* No dog-ear on the single-page cover — a closed book invites the
+                tap on its own, and the fold would clutter the cover art. */}
+            {canNext && (paired || displayIndex >= TOC_INDEX) ? (
               <DogEar
                 side="next"
                 active={hoveredSide === "right"}

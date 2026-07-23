@@ -211,9 +211,13 @@ body {
   filter: drop-shadow(0 1px 1.5px rgba(42, 36, 32, 0.3));
 }
 
-/* Touch devices can't hover, so keep the folds visible and tappable. */
+/* Touch devices can't hover, so keep the folds visible and tappable. There's
+   no hover state to distinguish "active" from resting, so force the same
+   opacity regardless of is-active — otherwise whichever dog-ear last matched
+   hoveredSide renders fully opaque while the other sits at 0.9. */
 @media (hover: none) {
-  .dogear {
+  .dogear,
+  .dogear.is-active {
     opacity: 0.9;
     transform: scale(1);
   }

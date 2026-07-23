@@ -4,4 +4,7 @@ const nextConfig: NextConfig = {
   /* config options here */
 };
 
+module.exports = {
+  allowedDevOrigins: ['10.0.0.20'],
+}
 export default nextConfig;

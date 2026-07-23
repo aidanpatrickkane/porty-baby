@@ -98,7 +98,12 @@ export default function usePaginatedPages(
   const measurer = (
     <div
       aria-hidden
-      className={`pointer-events-none invisible absolute inset-y-0 left-0 ${
+      // overflow-clip matters: the block stack below is far taller than the
+      // book, and `invisible` still contributes to the page's scrollable
+      // overflow — without clipping, the document grows by the full height of
+      // every section and the page scrolls through thousands of empty pixels.
+      // Clipping is purely visual, so offsetTop/offsetHeight still measure.
+      className={`pointer-events-none invisible absolute inset-y-0 left-0 overflow-clip ${
         paired ? "w-1/2" : "w-full"
       }`}
     >
