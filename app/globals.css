@@ -56,6 +56,72 @@ html.lenis body {
   --color-accent: var(--accent);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-serif);
+}
+
+/* Book gimmick: pages are paper, so they keep a fixed light palette
+   regardless of the site's light/dark theme. Scoping the same variable
+   names the rest of the site already uses lets reused components (e.g.
+   WorkList) render correctly inside the book with no changes. */
+/* Closed-book reveal: the book box is always full spread size (so no page
+   content ever resizes/reflows). While closed, book-clip visually hides the
+   left (blank) half via clip-path, and book-shift slides the whole thing so
+   the remaining (cover) half sits centered on screen. Opening the book
+   animates both back to their full/centered state, timed with the page-turn
+   flip that simultaneously turns the cover into the table of contents. */
+.book-shift {
+  transform: translateX(-25%);
+  transition: transform 0.7s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.book-shift.is-open {
+  transform: translateX(0%);
+}
+
+/* The left half only becomes visible once the flipping leaf has rotated
+   past vertical and is itself sweeping into that space (roughly the back
+   half of its 0.7s rotation) — delaying the reveal keeps the hidden blank
+   page from being exposed before the leaf lands on top of it. */
+.book-clip {
+  clip-path: inset(0 0 0 50%);
+  /* Closing: hide the left half immediately, in step with the leaf sweeping
+     off of it — no lingering blank page beside the cover. */
+  transition: clip-path 0.35s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.book-clip.is-open {
+  clip-path: inset(0 0 0 0%);
+  /* Opening: delay the reveal until the leaf is sweeping into that space. */
+  transition: clip-path 0.35s cubic-bezier(0.65, 0, 0.35, 1) 0.35s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-shift,
+  .book-clip {
+    transition: none;
+  }
+}
+
+.book {
+  --background: #faf6ec;
+  --foreground: #2a2420;
+  --muted: #6b5d4f;
+  --faint: #9c8d7a;
+  --rule: rgba(42, 36, 32, 0.12);
+  --hover: rgba(42, 36, 32, 0.06);
+  --card: #f3ecdd;
+  --card-border: rgba(42, 36, 32, 0.14);
+  --accent: #8a5a1f;
+
+  --book-gold: #c9a227;
+  --book-gold-bright: #e8c766;
+  --book-cover: #4a2c1d;
+  --book-cover-dark: #2f1b11;
+
+  /* It's a book — everything inside is set in the serif face. */
+  font-family: var(--font-serif), Georgia, "Times New Roman", serif;
+
+  /* THE type-size knob: every text size inside the book is in em, so all of
+     it scales from this one value. Body copy renders at exactly this size. */
+  font-size: 17px;
 }
 
 body {
@@ -91,6 +157,72 @@ body {
 
 ::-webkit-scrollbar {
   display: none;
+}
+
+/* Dog-ear page-turn affordance. A folded paper corner drawn as SVG so two of
+   its three points can be rounded (the crease corners) while the folded tip
+   stays a sharp point. Hidden until the page is hovered, then it folds in by
+   scaling out from the page corner. __gap paints clean page color into the
+   revealed area behind the fold; __flap is the folded-back paper, lifted with
+   a drop-shadow (box-shadow would be cropped by the shape). */
+.dogear {
+  position: absolute;
+  top: 0;
+  z-index: 20;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.3s ease;
+}
+.dogear--next {
+  right: 0;
+  transform-origin: 100% 0;
+}
+.dogear--prev {
+  left: 0;
+  transform-origin: 0 0;
+}
+.dogear.is-active,
+.dogear:focus-visible {
+  opacity: 1;
+  transform: scale(1);
+  outline: none;
+}
+
+.dogear__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* revealed area behind the fold — clean page color, like normal paper */
+.dogear__gap {
+  fill: var(--background);
+}
+/* folded-back paper, lifted off the page with a soft crease shadow */
+.dogear__flap {
+  filter: drop-shadow(0 1px 1.5px rgba(42, 36, 32, 0.3));
+}
+
+/* Touch devices can't hover, so keep the folds visible and tappable. */
+@media (hover: none) {
+  .dogear {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dogear {
+    transition: opacity 0.2s ease;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
