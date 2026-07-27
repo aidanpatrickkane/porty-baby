@@ -21,7 +21,19 @@ const cormorant = Cormorant_Garamond({
 
 export const metadata: Metadata = {
   title: "Aidan Kane",
-  description: "Engineer. Replace this with what you do.",
+  description: "Welcome to my online bookfolio!",
+  icons: {
+    icon: [
+      {
+        url: "/a-logo-light-mode.png",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/a-logo-dark-mode.png",
+        media: "(prefers-color-scheme: dark)",
+      },
+    ],
+  },
 };
 
 export default function RootLayout({

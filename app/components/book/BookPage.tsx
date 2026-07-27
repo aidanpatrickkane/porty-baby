@@ -13,7 +13,9 @@ export default function BookPage({
   children: ReactNode;
 }) {
   return (
-    <div className="flex h-full w-full flex-col bg-background px-5 py-7 sm:px-9 sm:py-10">
+    // The single-page (mobile) layout starts lower: the dog-ears are 56px tall
+    // and always visible on touch, so the title would otherwise run under them.
+    <div className="flex h-full w-full flex-col bg-background px-5 pt-16 pb-7 sm:px-9 sm:py-10">
       {title ? (
         <h2 className="mb-4 shrink-0 font-serif text-[1.15em] text-foreground sm:text-[1.25em]">
           {title}

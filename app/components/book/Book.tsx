@@ -260,11 +260,13 @@ export default function Book() {
 
   return (
     <div className="mx-auto flex w-full max-w-[900px] flex-col items-center px-4 py-16 sm:py-24">
+      {/* Single-page mode is taller than a 3:4 page so the extra top padding
+          that clears the dog-ears (see BookPage) doesn't cost content height. */}
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, scale: 0.94, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.6, ease: EASE }}
-        className="book relative aspect-[3/4] w-full max-w-[420px] sm:aspect-[8/5] sm:max-w-[820px]"
+        className="book relative aspect-[17/25] w-full max-w-[420px] sm:aspect-[8/5] sm:max-w-[820px]"
         style={{ perspective: "2400px" }}
       >
         <div className="relative h-full w-full" style={{ transformStyle: "preserve-3d" }}>
@@ -328,17 +330,25 @@ export default function Book() {
                   )}
                 </motion.div>
               </AnimatePresence>
-              {/* Spine rule as an overlay, not a page border: a real border-r
-                  would eat 1px of the left page's content width (border-box),
-                  making text wrap differently there than on the borderless
-                  flipping leaf and reflowing a word each turn. */}
-              {paired ? (
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-px bg-card-border"
-                />
-              ) : null}
             </div>
+
+            {/* Spine rule as an overlay, not a page border: a real border-r
+                would eat 1px of the left page's content width (border-box),
+                making text wrap differently there than on the borderless
+                flipping leaf and reflowing a word each turn. It sits above
+                the leaf (z-20) because the binding is what the leaf hinges
+                on — a next-turn leaf sweeps across the left half and would
+                otherwise paint over the line for most of the turn, while a
+                prev-turn leaf sweeps the other way and leaves it showing.
+                Same clip as the pages so it stays hidden while closed. */}
+            {paired ? (
+              <div
+                aria-hidden
+                className={`pointer-events-none absolute inset-0 z-20 book-clip ${openClass}`}
+              >
+                <div className="absolute inset-y-0 left-1/2 w-px -translate-x-px bg-card-border" />
+              </div>
+            ) : null}
 
             <AnimatePresence>
               {flip ? (

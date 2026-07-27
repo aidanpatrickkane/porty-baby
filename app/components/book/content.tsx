@@ -281,7 +281,13 @@ function workSection(item: WorkItem): BookSection {
       className="inline-flex items-center gap-1 pt-1 text-[1em] text-accent underline-offset-4 transition-opacity hover:underline hover:opacity-80"
       style={{ textDecorationColor: "var(--book-gold)" }}
     >
-      {item.linkLabel ?? "Learn more"} <span aria-hidden>↗</span>
+      {item.linkLabel ?? "Learn more"}{" "}
+      <span aria-hidden className="hidden sm:inline">
+        ↗
+      </span>
+      <span aria-hidden className="sm:hidden">
+        →
+      </span>
     </a>,
   );
 

@@ -108,7 +108,7 @@ export default function usePaginatedPages(
       }`}
     >
       {/* Mirrors BookPage's frame to yield the true content height. */}
-      <div className="flex h-full w-full flex-col px-5 py-7 sm:px-9 sm:py-10">
+      <div className="flex h-full w-full flex-col px-5 pt-16 pb-7 sm:px-9 sm:py-10">
         <h2 className="mb-4 shrink-0 font-serif text-[1.15em] sm:text-[1.25em]">
           {longestTitle} — continued
         </h2>
