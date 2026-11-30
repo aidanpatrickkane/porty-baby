@@ -42,7 +42,7 @@ const achievements = [
   },
   {
     description:
-      "• Launching a standalone physical AI reading assistant product, starting a local book club to learn more about others' reading habits, and earning $900+ in revenue since April launch",
+      "• Launching a standalone physical AI reading assistant product, starting a local book club to learn more about others' reading habits, and earning $1200+ in revenue since April launch",
     year: "2026",
   },
   {
@@ -104,8 +104,8 @@ const work: WorkItem[] = [
       "A standalone AI voice assistant that allows readers to ask questions and receive answers with a distraction-free focus. Enabled with a screen and conversational functionality, readers can let their imagination run wild.",
     achievements: [
       "Taught myself tons of new technology to make it happen, like Raspberry Pi development, the OpenAI Realtime API, and 3D printing to name a few",
-      "Started and (still) run a local book club to learn more about how others read",
-      "$900+ revenue since April launch",
+      "Started and ran a local book club to learn more about how others read",
+      "$1200+ revenue since April launch",
     ],
     href: "https://readwithrove.com",
   },
