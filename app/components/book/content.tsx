@@ -1,6 +1,6 @@
-import Image from "next/image";
 import type { StaticImageData } from "next/image";
 import type { ReactNode } from "react";
+import BookImage from "./BookImage";
 import headshot from "@/public/headshot.png";
 import madeByKaneLogo from "@/public/mbk-logo.png";
 import roveLogo from "@/public/rove-square-logo.png";
@@ -10,14 +10,30 @@ import substackLogo from "@/public/subby.png";
 import gradiente from "@/public/gradiente.webp";
 import type { BookSection } from "./types";
 
+const WORK_ICON_SIZE = 44;
+const HEADSHOT_SIZE = 64;
+
+// Every image the book can turn to, at the size it's rendered — warmed up
+// front (see useWarmBookImages) so no page turn is ever the first time the
+// browser sees one of them.
+export const bookImages: { src: StaticImageData; size: number }[] = [
+  { src: headshot, size: HEADSHOT_SIZE },
+  { src: madeByKaneLogo, size: WORK_ICON_SIZE },
+  { src: roveLogo, size: WORK_ICON_SIZE },
+  { src: fglLogo, size: WORK_ICON_SIZE },
+  { src: lookinUpLogo, size: WORK_ICON_SIZE },
+  { src: gradiente, size: WORK_ICON_SIZE },
+  { src: substackLogo, size: WORK_ICON_SIZE },
+];
+
 // Content is authored as sections of small blocks. The book paginates blocks
 // automatically (see usePaginatedPages) — nothing here should scroll, so keep
 // each block small enough to fit on a page by itself.
 
 const achievements = [
   {
-    description: "• Running two marathons and raising $6K+ for cancer research",
-    year: "2023 & 2025",
+    description: "• Running three marathons and raising $9.5K+ for cancer research",
+    year: "2023, 2025, 2026",
   },
   {
     description:
@@ -26,7 +42,7 @@ const achievements = [
   },
   {
     description:
-      "• Launching a standalone physical AI reading assistant product, starting a local book club to learn more about others' reading habits, and earning $1200 in revenue since April launch",
+      "• Launching a standalone physical AI reading assistant product, starting a local book club to learn more about others' reading habits, and earning $900+ in revenue since April launch",
     year: "2026",
   },
   {
@@ -77,19 +93,19 @@ const work: WorkItem[] = [
       "5 stars on Google Business",
       "Being able to go full-time right after graduating from the University of Georgia",
     ],
-    href: "https://madebykane.com#projects",
+    href: "https://madebykane.com",
   },
   {
     title: "Rove",
     image: roveLogo,
     role: "Founder",
-    year: "2025",
+    year: "2026",
     summary:
       "A standalone AI voice assistant that allows readers to ask questions and receive answers with a distraction-free focus. Enabled with a screen and conversational functionality, readers can let their imagination run wild.",
     achievements: [
       "Taught myself tons of new technology to make it happen, like Raspberry Pi development, the OpenAI Realtime API, and 3D printing to name a few",
       "Started and (still) run a local book club to learn more about how others read",
-      "$1200+ revenue since April launch",
+      "$900+ revenue since April launch",
     ],
     href: "https://readwithrove.com",
   },
@@ -195,12 +211,10 @@ function ListRow({ description, year }: { description: string; year: string }) {
 function WorkIcon({ item }: { item: WorkItem }) {
   if (item.image) {
     return (
-      <Image
+      <BookImage
         src={item.image}
         alt={item.title}
-        width={44}
-        height={44}
-        unoptimized
+        size={WORK_ICON_SIZE}
         className="h-11 w-11 shrink-0 rounded-lg object-cover"
       />
     );
@@ -305,13 +319,11 @@ const bookSections: BookSection[] = [
     title: "About",
     blocks: [
       <div key="who" className="flex items-center gap-4 pb-6">
-        <Image
+        <BookImage
           src={headshot}
           alt="Aidan Kane"
-          width={64}
-          height={64}
-          unoptimized
-          className="rounded-lg ring-1 ring-black/10"
+          size={HEADSHOT_SIZE}
+          className="h-16 w-16 rounded-lg object-cover ring-1 ring-black/10"
         />
         <div>
           <h3 className="font-serif text-[1.2em] text-foreground">Aidan Kane</h3>

@@ -10,6 +10,7 @@ import TossLeaf from "./TossLeaf";
 import DogEar from "./DogEar";
 import bookSections from "./content";
 import usePaginatedPages from "./usePaginatedPages";
+import useWarmBookImages from "./useWarmBookImages";
 import type { BookPageData } from "./types";
 
 const EASE = [0.65, 0, 0.35, 1] as const;
@@ -20,6 +21,7 @@ const CONTENT_START = 3;
 type Flip = { dir: "next" | "prev"; from: number; to: number };
 
 export default function Book() {
+  useWarmBookImages();
   const reduceMotion = !!useReducedMotion();
   const [pagesPerView, setPagesPerView] = useState<1 | 2>(2);
   const [pageIndex, setPageIndex] = useState(0);

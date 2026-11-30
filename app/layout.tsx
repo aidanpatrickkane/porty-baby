@@ -21,17 +21,25 @@ const cormorant = Cormorant_Garamond({
 
 export const metadata: Metadata = {
   title: "Aidan Kane",
-  description: "Welcome to my online bookfolio!",
+  description: "Welcome to my online portfolio!",
+  metadataBase: new URL("https://aidanpkane.com"),
+  openGraph: {
+    title: "Aidan Kane",
+    description: "Welcome to my online portfolio!",
+    url: "https://aidanpkane.com",
+    siteName: "Aidan Kane",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Aidan Kane",
+    description: "Welcome to my online portfolio!",
+    images: ["/headshot.png"],
+  },
   icons: {
     icon: [
-      {
-        url: "/a-logo-light-mode.png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/a-logo-dark-mode.png",
-        media: "(prefers-color-scheme: dark)",
-      },
+      { url: "/a-logo-light-mode.png", media: "(prefers-color-scheme: light)" },
+      { url: "/a-logo-dark-mode.png", media: "(prefers-color-scheme: dark)" },
     ],
   },
 };

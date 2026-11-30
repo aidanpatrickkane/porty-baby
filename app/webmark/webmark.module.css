@@ -281,47 +281,34 @@
   margin-top: 15px;
 }
 
-/* Lightbox */
-.lightbox {
+/* Lightbox — two layers. The backdrop fades on its own; the stage above it
+   holds the enlarged media, which motion morphs out of (and back into) its
+   grid tile. Keeping them apart means the media never inherits the backdrop's
+   opacity and turns see-through while it's travelling. */
+.lightboxBackdrop {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
+  inset: 0;
   background: rgba(0, 0, 0, 1);
-  display: flex;
-  justify-content: center;
-  align-items: center;
   z-index: 1000;
 }
 
-.lightbox img {
-  max-width: 90%;
-  max-height: 80%;
-  border-radius: 8px;
-  box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
-}
-
-.lightbox video {
-  max-width: 90%;
-  max-height: 80%;
-  border-radius: 8px;
-  box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
-}
-
-.lightboxText {
-  width: 60%;
-  max-height: 80vh;
-  overflow-y: auto;
-  background: white;
-  color: #000;
-  border-radius: 8px;
-  padding: 40px 30px;
-  box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+.lightboxStage {
+  position: fixed;
+  inset: 0;
   display: flex;
-  flex-direction: column;
+  justify-content: center;
   align-items: center;
-  text-align: center;
+  z-index: 1002;
+  /* Always mounted, so it must never eat clicks meant for the grid or the
+     backdrop underneath. */
+  pointer-events: none;
+}
+
+.lightboxMedia {
+  max-width: 90%;
+  max-height: 80%;
+  box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+  pointer-events: auto;
 }
 
 /* Password screen */

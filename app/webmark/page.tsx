@@ -1,6 +1,7 @@
 "use client";
 
 import Script from "next/script";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./webmark.module.css";
 import MorphShuffle from "./MorphShuffle";
@@ -63,8 +64,29 @@ function shuffleArray<T>(array: T[]): T[] {
   return shuffled;
 }
 
-// Lightbox navigation skips embeds that don't render as media.
-const isSkippable = (item: Item) => item.type === "youtube" || item.type === "x";
+// Media that opens in the lightbox. Anything carrying a `pageUrl` is a link to
+// its source — clicking it navigates, so it never enlarges. Embeds are out too:
+// they don't render as a single piece of media to morph.
+function canEnlarge(item: Item): boolean {
+  if (item.pageUrl) return false;
+  if (item.type === "text" || item.type === "youtube" || item.type === "x") {
+    return false;
+  }
+  return Boolean(item.imageUrl);
+}
+
+// Ties a grid tile to its enlarged copy, so motion morphs between the two
+// instead of cross-fading them.
+const mediaLayoutId = (index: number) => `webmark-media-${index}`;
+
+// The media is already on screen and moves to a new spot, so it accelerates
+// and brakes (ease-in-out) rather than using the ease-out of something
+// arriving from off screen. A little past the usual 300ms ceiling because it
+// travels a long way and ends up large.
+const EASE = [0.645, 0.045, 0.355, 1] as const;
+const MORPH_DURATION = 0.32;
+// Matches the grid tile's radius; motion keeps it circular through the scale.
+const MEDIA_RADIUS = 6;
 
 function Quote({ text }: { text: string }) {
   return (
@@ -102,6 +124,21 @@ export default function WebmarkPage() {
 
   // Lightbox: index into displayOrder, or -1 when closed
   const [lightboxIndex, setLightboxIndex] = useState(-1);
+  // The grid slot whose media is currently living in the lightbox. It stays in
+  // the layout (so the shared-layout animation has a box to fly to and from)
+  // but is hidden, since its enlarged copy is the one on screen.
+  const [enlargedIndex, setEnlargedIndex] = useState(-1);
+  // The slot flying back to the grid after a close. On the way back it's the
+  // grid tile itself that motion animates, so it has to sit above the fading
+  // backdrop until it lands.
+  const [returningIndex, setReturningIndex] = useState(-1);
+
+  const reduceMotion = useReducedMotion();
+  // Backdrop and media share one curve and duration so they read as a single
+  // gesture rather than two things happening at once.
+  const layoutTransition = reduceMotion
+    ? { duration: 0 }
+    : { duration: MORPH_DURATION, ease: EASE };
 
   const gridRef = useRef<HTMLDivElement>(null);
 
@@ -234,7 +271,19 @@ export default function WebmarkPage() {
     window.setTimeout(commit, 6000);
   }, [shuffling, displayOrder, items, priorityCount]);
 
-  const closeLightbox = useCallback(() => setLightboxIndex(-1), []);
+  const openLightbox = useCallback((index: number) => {
+    setLightboxIndex(index);
+    setEnlargedIndex(index);
+    setReturningIndex(-1);
+  }, []);
+
+  // Closing hands the animation back to the grid tile: it's un-hidden (and
+  // elevated) so motion can shrink it from the lightbox box into its slot.
+  const closeLightbox = useCallback(() => {
+    setLightboxIndex(-1);
+    setReturningIndex(enlargedIndex);
+    setEnlargedIndex(-1);
+  }, [enlargedIndex]);
 
   // Keyboard navigation while the lightbox is open.
   useEffect(() => {
@@ -242,19 +291,21 @@ export default function WebmarkPage() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") {
         let idx = lightboxIndex - 1;
-        while (idx >= 0 && isSkippable(displayOrder[idx])) idx--;
-        if (idx >= 0) setLightboxIndex(idx);
+        while (idx >= 0 && !canEnlarge(displayOrder[idx])) idx--;
+        if (idx >= 0) openLightbox(idx);
       } else if (e.key === "ArrowRight") {
         let idx = lightboxIndex + 1;
-        while (idx < displayOrder.length && isSkippable(displayOrder[idx])) idx++;
-        if (idx < displayOrder.length) setLightboxIndex(idx);
+        while (idx < displayOrder.length && !canEnlarge(displayOrder[idx])) {
+          idx++;
+        }
+        if (idx < displayOrder.length) openLightbox(idx);
       } else if (e.key === "Escape") {
         closeLightbox();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [lightboxIndex, displayOrder, closeLightbox]);
+  }, [lightboxIndex, displayOrder, openLightbox, closeLightbox]);
 
   // Distribute items round-robin across columns, preserving each item's
   // index into displayOrder (used as its lightbox index).
@@ -311,33 +362,63 @@ export default function WebmarkPage() {
     }
     // Image or video
     const url = item.imageUrl || "";
+    const enlargeable = canEnlarge(item);
+    // Hidden while its enlarged copy is on screen — the box stays in the
+    // layout so motion still has somewhere to fly to.
+    const shared = enlargeable
+      ? {
+          layoutId: mediaLayoutId(index),
+          transition: layoutTransition,
+          // Without this, motion crossfades the two halves of a shared-layout
+          // move: whichever copy is taking over starts at opacity 0 and fades
+          // up. Both copies are the same image, so the fade reads as a flicker
+          // — most visibly on close, when the tile flies home from nothing.
+          layoutCrossfade: false,
+          onClick: () => openLightbox(index),
+          // borderRadius has to live in `style` for motion to keep it round
+          // (rather than stretched) while the box is being scaled.
+          style: {
+            borderRadius: MEDIA_RADIUS,
+            visibility: (index === enlargedIndex
+              ? "hidden"
+              : "visible") as "hidden" | "visible",
+          },
+          onLayoutAnimationComplete: () =>
+            setReturningIndex((current) => (current === index ? -1 : current)),
+        }
+      : null;
+
     if (isVideoUrl(url)) {
-      return (
-        <video
-          src={url}
-          loop
-          autoPlay
-          muted
-          playsInline
-          onClick={() => setLightboxIndex(index)}
-        />
+      const videoProps = {
+        src: url,
+        loop: true,
+        autoPlay: true,
+        muted: true,
+        playsInline: true,
+      };
+      return shared ? (
+        <motion.video {...videoProps} {...shared} />
+      ) : (
+        <video {...videoProps} />
       );
     }
-    return (
+
+    const imgProps = {
+      src: url,
+      // Top-of-page images load immediately; the rest defer until scrolled
+      // near, keeping bandwidth free so the first viewport paints fast.
+      loading: (priority ? "eager" : "lazy") as "eager" | "lazy",
+      fetchPriority: (priority ? "high" : "auto") as "high" | "auto",
+      decoding: "async" as const,
+      // Only priority images gate the reveal.
+      onLoad: priority ? onImageSettled : undefined,
+      onError: priority ? onImageSettled : undefined,
+    };
+    return shared ? (
+      <motion.img alt="" {...imgProps} {...shared} />
+    ) : (
       // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={url}
-        alt=""
-        // Top-of-page images load immediately; the rest defer until scrolled
-        // near, keeping bandwidth free so the first viewport paints fast.
-        loading={priority ? "eager" : "lazy"}
-        fetchPriority={priority ? "high" : "auto"}
-        decoding="async"
-        onClick={() => setLightboxIndex(index)}
-        // Only priority images gate the reveal.
-        onLoad={priority ? onImageSettled : undefined}
-        onError={priority ? onImageSettled : undefined}
-      />
+      <img alt="" {...imgProps} />
     );
   };
 
@@ -373,8 +454,15 @@ export default function WebmarkPage() {
         </a>
       );
     }
+    // While its media is enlarged — or flying home — the slot has to out-rank
+    // the backdrop, or the return trip happens behind black.
+    const elevated = index === enlargedIndex || index === returningIndex;
     return (
-      <div key={index} className={styles.mediaWrapper}>
+      <div
+        key={index}
+        className={styles.mediaWrapper}
+        style={elevated ? { zIndex: 1001 } : undefined}
+      >
         {inner}
       </div>
     );
@@ -430,34 +518,60 @@ export default function WebmarkPage() {
         ))}
       </div>
 
-      {lightboxItem && (
-        <div className={styles.lightbox} onClick={closeLightbox}>
-          {lightboxItem.type === "text" ? (
-            <div
-              className={styles.lightboxText}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Quote text={lightboxItem.textContent || ""} />
-            </div>
-          ) : isVideoUrl(lightboxItem.imageUrl || "") ? (
-            <video
-              src={lightboxItem.imageUrl}
-              loop
-              autoPlay
-              muted
-              playsInline
-              onClick={(e) => e.stopPropagation()}
-            />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={lightboxItem.imageUrl}
-              alt="Enlarged image"
-              onClick={(e) => e.stopPropagation()}
-            />
-          )}
-        </div>
-      )}
+      {/* Backdrop. Its own layer, so the media stacked above it never picks up
+          this fade and go translucent mid-flight. */}
+      <AnimatePresence>
+        {lightboxItem ? (
+          <motion.div
+            key="backdrop"
+            className={styles.lightboxBackdrop}
+            onClick={closeLightbox}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={layoutTransition}
+          />
+        ) : null}
+      </AnimatePresence>
+
+      {/* Stage for the enlarged media. It shares a `layoutId` with its grid
+          tile, which is what makes motion morph one box into the other
+          instead of popping. On close the tile takes the animation back over,
+          so this only needs to get out of the way. */}
+      <div className={styles.lightboxStage}>
+        <AnimatePresence>
+          {lightboxItem ? (
+            isVideoUrl(lightboxItem.imageUrl || "") ? (
+              <motion.video
+                key="media"
+                layoutId={mediaLayoutId(lightboxIndex)}
+                layoutCrossfade={false}
+                className={styles.lightboxMedia}
+                style={{ borderRadius: MEDIA_RADIUS }}
+                transition={layoutTransition}
+                exit={{ opacity: 0, transition: { duration: 0 } }}
+                src={lightboxItem.imageUrl}
+                loop
+                autoPlay
+                muted
+                playsInline
+              />
+            ) : (
+              <motion.img
+                key="media"
+                layoutId={mediaLayoutId(lightboxIndex)}
+                layoutCrossfade={false}
+                className={styles.lightboxMedia}
+                style={{ borderRadius: MEDIA_RADIUS }}
+                transition={layoutTransition}
+                exit={{ opacity: 0, transition: { duration: 0 } }}
+                src={lightboxItem.imageUrl}
+                alt="Enlarged image"
+              />
+            )
+          ) : null}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
