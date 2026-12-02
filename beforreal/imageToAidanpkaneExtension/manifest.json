@@ -1,0 +1,17 @@
+{
+  "name": "Send Image to MongoDB",
+  "description": "Right-click image and send it to MongoDB",
+  "version": "1.0",
+  "manifest_version": 3,
+  "permissions": ["contextMenus", "activeTab", "tabs", "notifications"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_icon": "flag.png",
+    "default_title": "Send to Moodboard"
+  },
+  "host_permissions": [
+    "<all_urls>"
+  ]
+}
