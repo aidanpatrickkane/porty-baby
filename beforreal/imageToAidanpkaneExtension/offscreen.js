@@ -34,7 +34,7 @@ const send = (msg) =>
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.target !== "offscreen") return;
-  const handlers = { prepare, start, stop, cancel };
+  const handlers = { prepare, start, stop, cancel, note, discard };
   const handler = handlers[msg.type];
   if (!handler) return;
   Promise.resolve(handler(msg)).then(
@@ -183,7 +183,9 @@ async function stop({ sourceUrl, pageTitle, tabId }) {
     pageTitle,
     dateImageAdded: new Date().toISOString(),
   };
-  jobs.add(job.id);
+  // Settled by the note popup (see note/discard below).
+  job.decision = new Promise((resolve) => (job.decide = resolve));
+  jobs.set(job.id, job);
   uploadJob(job).finally(() => {
     jobs.delete(job.id);
     stopHeartbeatIfIdle();
@@ -207,7 +209,25 @@ async function cancel() {
 
 // ─── Upload ─────────────────────────────────────────────────────────────────
 
-const jobs = new Set();
+const jobs = new Map(); // id -> job
+// If no answer ever comes back from the note popup, save without a note.
+const NOTE_TIMEOUT_MS = 10 * 60_000;
+
+function note({ jobId, note }) {
+  jobs.get(jobId)?.decide({ note: note ?? null });
+  return {};
+}
+
+// Esc in the note popup: drop the recording, aborting the upload if it's
+// still going. (A file that already reached Cloudinary stays there, unused.)
+function discard({ jobId }) {
+  const job = jobs.get(jobId);
+  if (!job) return {};
+  job.discarded = true;
+  job.xhr?.abort();
+  job.decide({ discard: true });
+  return {};
+}
 
 function report(job, phase, extra = {}) {
   send({ type: "job-status", jobId: job.id, tabId: job.tabId, phase, ...extra });
@@ -231,12 +251,20 @@ async function uploadJob(job) {
     form.append("file", job.blob, `recording.${ext}`);
     for (const [key, value] of Object.entries(fields)) form.append(key, String(value));
 
-    const asset = await xhrUpload(uploadUrl, form, {
+    const asset = await xhrUpload(uploadUrl, form, job, {
       onProgress: (p) => report(job, "uploading", { progress: p }),
       // Bytes are all sent; Cloudinary is now transcoding before it answers.
       onSent: () => report(job, "processing"),
     });
     const video = asset.eager?.[0] || asset;
+
+    // Uploading started the moment Stop was pressed, so the note is usually
+    // typed while it runs; here it waits for whatever's still to come.
+    const decision = await Promise.race([
+      job.decision,
+      new Promise((r) => setTimeout(() => r({ note: null }), NOTE_TIMEOUT_MS)),
+    ]);
+    if (decision.discard) return report(job, "discarded");
 
     report(job, "saving");
     const body = {
@@ -247,6 +275,7 @@ async function uploadJob(job) {
       height: video.height,
       duration: asset.duration,
       crop: job.crop,
+      note: decision.note,
       sourceUrl: job.sourceUrl,
       pageTitle: job.pageTitle,
       dateImageAdded: job.dateImageAdded,
@@ -262,15 +291,18 @@ async function uploadJob(job) {
 
     report(job, "done");
   } catch (err) {
+    if (job.discarded) return report(job, "discarded");
     console.error(err);
     report(job, "error", { message: String(err?.message || err) });
   }
 }
 
 // fetch() can't report upload progress; XHR can.
-function xhrUpload(url, form, { onProgress, onSent }) {
+function xhrUpload(url, form, job, { onProgress, onSent }) {
   return new Promise((resolve, reject) => {
+    if (job.discarded) return reject(new Error("Discarded"));
     const xhr = new XMLHttpRequest();
+    job.xhr = xhr;
     xhr.open("POST", url);
     xhr.responseType = "json";
     let last = -1;
@@ -289,6 +321,7 @@ function xhrUpload(url, form, { onProgress, onSent }) {
       else reject(new Error(xhr.response?.error?.message || `Upload failed (${xhr.status})`));
     };
     xhr.onerror = () => reject(new Error("Network error while uploading"));
+    xhr.onabort = () => reject(new Error("Discarded"));
     xhr.send(form);
   });
 }

@@ -50,8 +50,10 @@ Part of the parent `portfolio-site-jaunt` repo (no separate git repo). Changes t
 
 - `config.js`: `API_BASE` (backend URL) and `MAX_RECORDING_MS`; shared by the service worker and the offscreen page
 - `background.js`: right-click "Send to Moodboard" (images, videos, selections, screenshots, YouTube/X links → `/add-image`), and the recording state machine (kept in `chrome.storage.session`), badge and message routing
-- `recorder-ui.js`: injected on demand. Box selection overlay, recording outline + stop chip, upload status pill. Closed shadow root inside a top-layer popover
+- `recorder-ui.js`: injected on demand. Box selection overlay, recording outline + stop chip, note popup, upload/save status pill. Closed shadow root inside a top-layer popover
 - `offscreen.html` / `offscreen.js`: owns the tab-capture stream, runs `MediaRecorder` on it directly, and uploads (XHR for progress)
+
+Every save asks for a note first. `background.js` keeps the item in `chrome.storage.session` (`pending:<id>`) until the popup answers: Enter saves (empty note allowed), Esc drops it. If the popup can't be shown (chrome:// pages, PDFs) or the tab navigates or closes, the item is saved with no note. Recordings start uploading at Stop; the offscreen job waits for the note before calling `/add-image`, and Esc aborts it (a file already on Cloudinary is left there unused).
 
 Recording flow: toolbar icon or Alt+Shift+R → draw box (Enter to record, Esc to cancel; the last box is offered again) → stop via the chip, icon or shortcut (auto-stops at 60s). Don't crop per frame in the offscreen page with canvas / `MediaStreamTrackGenerator`: in real use that kept only the first couple of frames.
 
@@ -61,7 +63,8 @@ Recording flow: toolbar icon or Alt+Shift+R → draw box (Enter to record, Esc t
 - `dateImageAdded`: ISO timestamp
 - `imageUrl`: media URL (Cloudinary, or a base64 data URI for screenshots)
 - `textContent`: saved text (text type)
-- `pageUrl`, `pageTitle`: source page. On webmark, a `pageUrl` turns a tile into a link instead of opening the lightbox
+- `pageUrl`, `pageTitle`: source page. On webmark every tile (except YouTube/X embeds) opens the lightbox; a `pageUrl` adds a link chip there and makes the media clickable
+- `note`: why it was saved, typed in the extension's save popup (trimmed, max 2000 chars, `null` if left empty). Shown in the lightbox as a tab behind the media's bottom-left corner that unfolds into a card beside it
 - Recordings only: `sourceUrl` (source page; deliberately not `pageUrl`), `posterUrl`, `width`, `height`, `duration`, `fps` (always 60)
 
 ## Known Issues

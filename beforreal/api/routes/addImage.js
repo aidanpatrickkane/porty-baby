@@ -7,6 +7,11 @@ const { FPS, cropStep, deliveryUrls, isRecordingPublicId } = require("../../lib/
 // Coerce an optional numeric field from the client, dropping junk.
 const positiveNumber = (v) => (Number.isFinite(v) && v > 0 ? v : null);
 
+// The "why I saved this" note typed in the extension's save popup.
+const NOTE_MAX = 2000;
+const cleanNote = (v) =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, NOTE_MAX) : null;
+
 router.post("/", async (req, res) => {
   cloudinary.config({
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -43,6 +48,7 @@ router.post("/", async (req, res) => {
         // Not `pageUrl`: on webmark that turns a tile into a link, and a
         // recording should open in the lightbox for scrubbing instead.
         sourceUrl: typeof sourceUrl === "string" ? sourceUrl : null,
+        note: cleanNote(req.body.note),
         pageTitle: typeof pageTitle === "string" ? pageTitle : null,
         ...deliveryUrls(process.env.CLOUDINARY_CLOUD_NAME, publicId, version, step),
         width: positiveNumber(width),
@@ -94,7 +100,8 @@ router.post("/", async (req, res) => {
       type,
       dateImageAdded,
       pageUrl: pageUrl || null,
-      pageTitle: pageTitle || null
+      pageTitle: pageTitle || null,
+      note: cleanNote(req.body.note)
     };
 
     if (type === "text") {

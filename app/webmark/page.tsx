@@ -23,6 +23,8 @@ type Item = {
   width?: number;
   height?: number;
   fps?: number;
+  /** Why it was saved, typed in the extension's save popup. */
+  note?: string | null;
 };
 
 const PASSWORD = "bananas";
@@ -74,14 +76,13 @@ function shuffleArray<T>(array: T[]): T[] {
   return shuffled;
 }
 
-// Media that opens in the lightbox. Anything carrying a `pageUrl` is a link to
-// its source — clicking it navigates, so it never enlarges. Embeds are out too:
-// they don't render as a single piece of media to morph.
+// Everything opens in the lightbox first, where its note and its link (if it
+// has them) live. The exceptions are embeds: YouTube and X are interactive
+// players that take their own clicks, and don't render as a single piece of
+// media to morph.
 function canEnlarge(item: Item): boolean {
-  if (item.pageUrl) return false;
-  if (item.type === "text" || item.type === "youtube" || item.type === "x") {
-    return false;
-  }
+  if (item.type === "youtube" || item.type === "x") return false;
+  if (item.type === "text") return Boolean(item.textContent);
   return Boolean(item.imageUrl);
 }
 
@@ -97,6 +98,20 @@ const EASE = [0.645, 0.045, 0.355, 1] as const;
 const MORPH_DURATION = 0.32;
 // Matches the grid tile's radius; motion keeps it circular through the scale.
 const MEDIA_RADIUS = 6;
+const TEXT_RADIUS = 8;
+const NOTE_RADIUS = 10;
+const NOTE_TAB_RADIUS = 6;
+
+// Text cards morph between grid and lightbox like media do. The body is its
+// own layout node so motion counter-scales it: the words keep their shape
+// while the card around them grows or shrinks.
+function TextCardBody({ text }: { text: string }) {
+  return (
+    <motion.div layout className={styles.textCardBody}>
+      <Quote text={text} />
+    </motion.div>
+  );
+}
 
 function Quote({ text }: { text: string }) {
   return (
@@ -142,6 +157,12 @@ export default function WebmarkPage() {
   // grid tile itself that motion animates, so it has to sit above the fading
   // backdrop until it lands.
   const [returningIndex, setReturningIndex] = useState(-1);
+  // Whether the lightbox item's note is unfolded beside it.
+  const [noteOpen, setNoteOpen] = useState(false);
+  // False while the media is still flying in from the grid. The note tab is
+  // tucked behind the media's final spot, so it would show before the media
+  // gets there.
+  const [lightboxSettled, setLightboxSettled] = useState(false);
 
   const reduceMotion = useReducedMotion();
   // Backdrop and media share one curve and duration so they read as a single
@@ -293,6 +314,8 @@ export default function WebmarkPage() {
     setLightboxIndex(index);
     setEnlargedIndex(index);
     setReturningIndex(-1);
+    setNoteOpen(false);
+    setLightboxSettled(false);
   }, []);
 
   // Closing hands the animation back to the grid tile: it's un-hidden (and
@@ -301,14 +324,26 @@ export default function WebmarkPage() {
     setLightboxIndex(-1);
     setReturningIndex(enlargedIndex);
     setEnlargedIndex(-1);
+    setNoteOpen(false);
   }, [enlargedIndex]);
+
+  useEffect(() => {
+    if (lightboxIndex < 0) return;
+    const timer = setTimeout(
+      () => setLightboxSettled(true),
+      reduceMotion ? 0 : MORPH_DURATION * 1000 + 40
+    );
+    return () => clearTimeout(timer);
+  }, [lightboxIndex, reduceMotion]);
 
   // Keyboard while the lightbox is open. On a video, ←/→ step through frames
   // (shift for 10 at a time) and space plays/pauses; ↑/↓ always move between
-  // items, and on images ←/→ do too.
+  // items, and on everything else ←/→ do too. N shows/hides the note; Esc
+  // folds the note away first, then closes.
   useEffect(() => {
     if (lightboxIndex < 0) return;
     const isVideo = isVideoUrl(displayOrder[lightboxIndex]?.imageUrl || "");
+    const hasNote = Boolean(displayOrder[lightboxIndex]?.note?.trim());
     const go = (dir: -1 | 1) => {
       let idx = lightboxIndex + dir;
       while (idx >= 0 && idx < displayOrder.length && !canEnlarge(displayOrder[idx])) {
@@ -331,13 +366,16 @@ export default function WebmarkPage() {
       } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
         e.preventDefault();
         go(1);
+      } else if ((e.key === "n" || e.key === "N") && hasNote) {
+        setNoteOpen((open) => !open);
       } else if (e.key === "Escape") {
-        closeLightbox();
+        if (noteOpen) setNoteOpen(false);
+        else closeLightbox();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [lightboxIndex, displayOrder, openLightbox, closeLightbox]);
+  }, [lightboxIndex, displayOrder, openLightbox, closeLightbox, noteOpen]);
 
   // Distribute items round-robin across columns, preserving each item's
   // index into displayOrder (used as its lightbox index).
@@ -369,9 +407,21 @@ export default function WebmarkPage() {
     // Text card
     if (item.type === "text") {
       return (
-        <div className={styles.textCard}>
-          <Quote text={item.textContent || ""} />
-        </div>
+        <motion.div
+          className={styles.textCard}
+          layoutId={mediaLayoutId(index)}
+          transition={layoutTransition}
+          onClick={() => openLightbox(index)}
+          style={{
+            borderRadius: TEXT_RADIUS,
+            visibility: index === enlargedIndex ? "hidden" : "visible",
+          }}
+          onLayoutAnimationComplete={() =>
+            setReturningIndex((current) => (current === index ? -1 : current))
+          }
+        >
+          <TextCardBody text={item.textContent || ""} />
+        </motion.div>
       );
     }
     // YouTube embed
@@ -458,38 +508,10 @@ export default function WebmarkPage() {
     );
   };
 
+  // Grid tiles never link out directly any more: a click opens the lightbox,
+  // and the link (if there is one) is offered there.
   const renderItem = ({ item, index }: { item: Item; index: number }) => {
-    const domain =
-      item.pageUrl && item.type !== "text"
-        ? extractDomain(item.pageUrl)
-        : null;
     const priority = index < priorityCount;
-
-    const inner = (
-      <>
-        {renderMedia(item, index, priority)}
-        {domain ? (
-          <div className={styles.domainPopup}>
-            <span>{domain}</span>
-            <div className={styles.externalIcon} />
-          </div>
-        ) : null}
-      </>
-    );
-
-    if (item.pageUrl) {
-      return (
-        <a
-          key={index}
-          className={styles.mediaWrapper}
-          href={item.pageUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {inner}
-        </a>
-      );
-    }
     // While its media is enlarged — or flying home — the slot has to out-rank
     // the backdrop, or the return trip happens behind black.
     const elevated = index === enlargedIndex || index === returningIndex;
@@ -499,7 +521,7 @@ export default function WebmarkPage() {
         className={styles.mediaWrapper}
         style={elevated ? { zIndex: 1001 } : undefined}
       >
-        {inner}
+        {renderMedia(item, index, priority)}
       </div>
     );
   };
@@ -514,6 +536,80 @@ export default function WebmarkPage() {
       ? lightboxItem.width / lightboxItem.height
       : videoAspects[lightboxItem.imageUrl || ""]
     : undefined;
+
+  const lightboxIsVideo = isVideoUrl(lightboxItem?.imageUrl || "");
+  const lightboxNote = lightboxItem?.note?.trim() || null;
+  // Recordings show their source in the video controls instead.
+  const lightboxLink = lightboxItem?.pageUrl || null;
+  const lightboxLinkLabel = lightboxLink ? extractDomain(lightboxLink) : null;
+  const openLightboxLink = lightboxLink
+    ? () => window.open(lightboxLink, "_blank", "noopener,noreferrer")
+    : undefined;
+  const linkedClass = lightboxLink ? ` ${styles.linked}` : "";
+  const noteLayoutId = `webmark-note-${lightboxIndex}`;
+
+  // The enlarged copy of the lightbox item. Each shares a layoutId with its
+  // grid tile, which is what makes motion morph one box into the other.
+  let lightboxMedia: React.ReactNode = null;
+  if (lightboxItem && lightboxIsVideo) {
+    lightboxMedia = (
+      <motion.video
+        ref={lightboxVideoRef}
+        layoutId={mediaLayoutId(lightboxIndex)}
+        layoutCrossfade={false}
+        className={styles.lightboxVideo}
+        style={
+          {
+            borderRadius: MEDIA_RADIUS,
+            "--aspect": lightboxAspect,
+          } as React.CSSProperties
+        }
+        onLoadedMetadata={(e: React.SyntheticEvent<HTMLVideoElement>) => {
+          const { videoWidth, videoHeight, src } = e.currentTarget;
+          if (!videoWidth || !videoHeight) return;
+          setVideoAspects((prev) =>
+            prev[src] ? prev : { ...prev, [src]: videoWidth / videoHeight }
+          );
+        }}
+        transition={layoutTransition}
+        src={lightboxItem.imageUrl}
+        poster={lightboxItem.posterUrl}
+        width={lightboxItem.width}
+        height={lightboxItem.height}
+        preload="auto"
+        onClick={() => videoControlsRef.current?.togglePlay()}
+        loop
+        autoPlay
+        muted
+        playsInline
+      />
+    );
+  } else if (lightboxItem?.type === "text") {
+    lightboxMedia = (
+      <motion.div
+        layoutId={mediaLayoutId(lightboxIndex)}
+        className={`${styles.textCard} ${styles.lightboxText}${linkedClass}`}
+        style={{ borderRadius: TEXT_RADIUS }}
+        transition={layoutTransition}
+        onClick={openLightboxLink}
+      >
+        <TextCardBody text={lightboxItem.textContent || ""} />
+      </motion.div>
+    );
+  } else if (lightboxItem) {
+    lightboxMedia = (
+      <motion.img
+        layoutId={mediaLayoutId(lightboxIndex)}
+        layoutCrossfade={false}
+        className={`${styles.lightboxMedia}${linkedClass}`}
+        style={{ borderRadius: MEDIA_RADIUS }}
+        transition={layoutTransition}
+        src={lightboxItem.imageUrl}
+        alt="Enlarged image"
+        onClick={openLightboxLink}
+      />
+    );
+  }
 
   return (
     <div className={styles.page}>
@@ -578,70 +674,91 @@ export default function WebmarkPage() {
         ) : null}
       </AnimatePresence>
 
-      {/* Stage for the enlarged media. It shares a `layoutId` with its grid
-          tile, which is what makes motion morph one box into the other
-          instead of popping. On close the tile takes the animation back over,
-          so this only needs to get out of the way. */}
+      {/* Stage for the enlarged media: [note] [media + its controls]. The
+          note sits beside the media, never over it; while it's open the
+          media gives up --note-space of width to make room. */}
       <div className={styles.lightboxStage}>
         <AnimatePresence>
           {lightboxItem ? (
-            isVideoUrl(lightboxItem.imageUrl || "") ? (
-              <motion.div
-                key="media"
-                className={styles.lightboxVideoFrame}
-                exit={{ opacity: 0, transition: { duration: 0 } }}
-              >
-                <motion.video
-                  ref={lightboxVideoRef}
-                  layoutId={mediaLayoutId(lightboxIndex)}
-                  layoutCrossfade={false}
-                  className={styles.lightboxVideo}
-                  style={
-                    {
-                      borderRadius: MEDIA_RADIUS,
-                      "--aspect": lightboxAspect,
-                    } as React.CSSProperties
-                  }
-                  onLoadedMetadata={(e: React.SyntheticEvent<HTMLVideoElement>) => {
-                    const { videoWidth, videoHeight, src } = e.currentTarget;
-                    if (!videoWidth || !videoHeight) return;
-                    setVideoAspects((prev) =>
-                      prev[src] ? prev : { ...prev, [src]: videoWidth / videoHeight }
-                    );
-                  }}
+            <motion.div
+              key="media"
+              className={styles.lightboxRow}
+              data-note={noteOpen && lightboxNote ? "open" : undefined}
+              exit={{ opacity: 0, transition: { duration: 0 } }}
+            >
+              {/* The note and its tab share a layoutId, so opening it pulls
+                  the little tab out from behind the media and unfolds it into
+                  the card (and closing tucks it back). */}
+              {lightboxNote && noteOpen ? (
+                <motion.aside
+                  layoutId={noteLayoutId}
+                  className={styles.noteCard}
+                  style={{ rotate: 0, borderRadius: NOTE_RADIUS }}
                   transition={layoutTransition}
-                  src={lightboxItem.imageUrl}
-                  poster={lightboxItem.posterUrl}
-                  width={lightboxItem.width}
-                  height={lightboxItem.height}
-                  preload="auto"
-                  onClick={() => videoControlsRef.current?.togglePlay()}
-                  loop
-                  autoPlay
-                  muted
-                  playsInline
-                />
-                <VideoControls
-                  key={lightboxIndex}
-                  ref={videoControlsRef}
-                  videoRef={lightboxVideoRef}
-                  fps={lightboxItem.fps}
-                  sourceUrl={lightboxItem.sourceUrl}
-                />
-              </motion.div>
-            ) : (
-              <motion.img
-                key="media"
-                layoutId={mediaLayoutId(lightboxIndex)}
-                layoutCrossfade={false}
-                className={styles.lightboxMedia}
-                style={{ borderRadius: MEDIA_RADIUS }}
+                  onClick={() => setNoteOpen(false)}
+                  title="Hide note (N)"
+                >
+                  <motion.p
+                    className={styles.noteText}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{
+                      duration: 0.2,
+                      delay: reduceMotion ? 0 : MORPH_DURATION * 0.6,
+                    }}
+                  >
+                    {lightboxNote}
+                  </motion.p>
+                </motion.aside>
+              ) : null}
+
+              <motion.div
+                // Remounted per item so moving between items doesn't animate
+                // this wrapper; within an item it glides aside for the note.
+                key={lightboxIndex}
+                layout
                 transition={layoutTransition}
-                exit={{ opacity: 0, transition: { duration: 0 } }}
-                src={lightboxItem.imageUrl}
-                alt="Enlarged image"
-              />
-            )
+                className={styles.lightboxColumn}
+              >
+                <div className={styles.lightboxMediaWrap}>
+                  {lightboxNote && !noteOpen ? (
+                    <motion.button
+                      type="button"
+                      layoutId={noteLayoutId}
+                      className={`${styles.noteTab} ${
+                        lightboxSettled ? "" : styles.noteTabHidden
+                      }`}
+                      style={{ rotate: -45, borderRadius: NOTE_TAB_RADIUS }}
+                      transition={layoutTransition}
+                      onClick={() => setNoteOpen(true)}
+                      aria-label="Show note"
+                      title="Show note (N)"
+                    />
+                  ) : null}
+                  {lightboxMedia}
+                  {lightboxLink && lightboxLinkLabel ? (
+                    <a
+                      className={styles.lightboxLink}
+                      href={lightboxLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>{lightboxLinkLabel}</span>
+                      <span className={styles.externalIcon} />
+                    </a>
+                  ) : null}
+                </div>
+                {lightboxIsVideo ? (
+                  <VideoControls
+                    key={lightboxIndex}
+                    ref={videoControlsRef}
+                    videoRef={lightboxVideoRef}
+                    fps={lightboxItem.fps}
+                    sourceUrl={lightboxItem.sourceUrl}
+                  />
+                ) : null}
+              </motion.div>
+            </motion.div>
           ) : null}
         </AnimatePresence>
       </div>

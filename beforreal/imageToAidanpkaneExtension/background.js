@@ -14,104 +14,146 @@ registerMenu();
 chrome.runtime.onInstalled.addListener(registerMenu);
 chrome.runtime.onStartup.addListener(registerMenu);
 
+// Right-click "Send to Moodboard". Everything saved goes through the note
+// popup first (see "Notes" below): the item is worked out here, then the page
+// asks why it's being saved, then it's posted to /add-image.
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  const timestamp = new Date().toISOString();
+  const dateImageAdded = new Date().toISOString();
+  const domain = hostOf(info.pageUrl);
 
-  // New: selection support
   if (info.selectionText && info.selectionText.trim().length) {
-    try {
-      const body = {
+    const text = info.selectionText.trim();
+    return saveWithNote(
+      tab,
+      {
         type: "text",
-        textContent: info.selectionText.trim(),
+        textContent: text,
         pageUrl: info.pageUrl,
         pageTitle: tab?.title || null,
-        dateImageAdded: timestamp
-      };
-
-      const res = await fetch(
-        `${API_BASE}/add-image`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
-        }
-      );
-
-      chrome.notifications.create({
-        type: "basic",
-        iconUrl: "flag.png",
-        title: res.ok ? "Saved!" : "Error",
-        message: res.ok ? "Quote sent to your moodboard ✅" : "Could not add quote ❌"
-      });
-      return;
-    } catch (e) {
-      chrome.notifications.create({
-        type: "basic",
-        iconUrl: "flag.png",
-        title: "Error",
-        message: "Could not add quote ❌"
-      });
-      return;
-    }
+        dateImageAdded,
+      },
+      { kind: "text", label: text.length > 80 ? `${text.slice(0, 80)}…` : text }
+    );
   }
 
-  // Existing: page / image / video / YouTube / screenshot
-  let mediaUrl  = info.srcUrl || info.pageUrl;
+  // Page / image / video / YouTube / X / screenshot
+  let mediaUrl = info.srcUrl || info.pageUrl;
   let mediaType = "media";
-  let linkUrl   = null;
+  let linkUrl = null;
+  let preview;
 
   if (!info.srcUrl) {
     if (/x\.com\/.*\/status|twitter\.com\/.*\/status/.test(info.pageUrl)) {
       mediaType = "x";
       mediaUrl = `<blockquote class="twitter-tweet"><a href="${info.pageUrl}"></a></blockquote>`;
       linkUrl = info.pageUrl;
+      preview = { kind: "link", label: "Post on X" };
     } else if (/youtube\.com|youtu\.be/.test(info.pageUrl)) {
       mediaType = "youtube";
+      preview = { kind: "link", label: "YouTube video" };
     } else {
       mediaType = "screenshot";
-      mediaUrl  = await chrome.tabs.captureVisibleTab(
-        tab.windowId,
-        { format: "jpeg", quality: 70 }
-      );
+      // Taken before the note popup opens, so the popup isn't in it.
+      mediaUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 70 });
       linkUrl = info.pageUrl;
+      preview = { kind: "screenshot", src: mediaUrl, label: domain };
     }
   } else {
     mediaType = /youtube\.com|youtu\.be/.test(mediaUrl) ? "youtube" : "media";
+    const isVideo = info.mediaType === "video";
+    preview = { kind: isVideo ? "video" : "image", src: isVideo ? null : mediaUrl, label: domain };
   }
 
-  try {
-    const body = {
-      imageUrl:       mediaUrl,
-      dateImageAdded: timestamp,
-      type:           mediaType
-    };
-    if (linkUrl) body.pageUrl = linkUrl;
-
-    const res = await fetch(
-      `${API_BASE}/add-image`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      }
-    );
-
-    chrome.notifications.create({
-      type: "basic",
-      iconUrl: "flag.png",
-      title: res.ok ? "Saved!" : "Error",
-      message: res.ok ? "Sent to your moodboard ✅" : "Could not add to moodboard ❌"
-    });
-  } catch (e) {
-    chrome.notifications.create({
-      type: "basic",
-      iconUrl: "flag.png",
-      title: "Error",
-      message: "Could not add to moodboard ❌"
-    });
-  }
+  const body = { imageUrl: mediaUrl, dateImageAdded, type: mediaType };
+  if (linkUrl) body.pageUrl = linkUrl;
+  saveWithNote(tab, body, preview);
 });
 
+function hostOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+// ─── Notes ──────────────────────────────────────────────────────────────────
+//
+// Before anything is saved, recorder-ui.js shows a small popup asking why.
+// Enter saves (the note can be left empty), Esc cancels the save.
+//
+// What's waiting on a note is kept in storage.session (keyed "pending:<id>"),
+// not in memory: the service worker can be shut down while you type.
+// Recordings are the exception: they're already uploading in the offscreen
+// page, which holds the job and just waits for the note (or a discard).
+//
+// If the popup can't be shown (Chrome's own pages, PDFs, a closed tab) or the
+// page navigates away from it, the item is saved without a note rather than
+// lost.
+
+const PENDING_PREFIX = "pending:";
+
+async function saveWithNote(tab, payload, preview) {
+  const requestId = crypto.randomUUID();
+  await chrome.storage.session.set({
+    [PENDING_PREFIX + requestId]: { tabId: tab?.id, payload, createdAt: Date.now() },
+  });
+  const shown = await promptNote(tab, requestId, preview);
+  if (!shown) finishNote(requestId, { note: null });
+}
+
+async function promptNote(tab, requestId, preview) {
+  if (!tab?.id || !/^(https?|file):/.test(tab.url || "")) return false;
+  try {
+    await injectUI(tab.id);
+    await chrome.tabs.sendMessage(tab.id, { target: "ui", type: "note-prompt", requestId, preview });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// `decision` is { note } to save, or { discard: true } to drop the item.
+async function finishNote(requestId, decision) {
+  const key = PENDING_PREFIX + requestId;
+  const pending = (await chrome.storage.session.get(key))[key];
+  if (!pending) return;
+  await chrome.storage.session.remove(key);
+
+  if (pending.recording) {
+    await toOffscreen(
+      decision.discard ? { type: "discard", jobId: requestId } : { type: "note", jobId: requestId, note: decision.note }
+    ).catch(() => {});
+    return;
+  }
+  if (decision.discard) return;
+
+  const job = (phase, extra) =>
+    onJobStatus({ jobId: requestId, tabId: pending.tabId, phase, label: "item", ...extra });
+  job("saving");
+  try {
+    const res = await fetch(`${API_BASE}/add-image`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...pending.payload, note: decision.note }),
+    });
+    if (!res.ok) throw new Error(`Couldn't save to webmark (${res.status})`);
+    job("done");
+  } catch (err) {
+    job("error", { message: String(err?.message || err) });
+  }
+}
+
+// A page that navigates or closes takes its popup with it: save what was
+// waiting there without a note.
+async function settleNotesForTab(tabId) {
+  const all = await chrome.storage.session.get(null);
+  for (const [key, value] of Object.entries(all)) {
+    if (key.startsWith(PENDING_PREFIX) && value?.tabId === tabId) {
+      finishNote(key.slice(PENDING_PREFIX.length), { note: null });
+    }
+  }
+}
 
 // ─── Record an area ─────────────────────────────────────────────────────────
 //
@@ -159,11 +201,16 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
       return void onJobStatus(msg);
     case "idle":
       return void closeOffscreenIfIdle();
+    case "note-submit":
+      return void finishNote(msg.requestId, { note: msg.note });
+    case "note-cancel":
+      return void finishNote(msg.requestId, { discard: true });
     // "heartbeat" needs no handling: receiving it is what keeps us awake.
   }
 });
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
+  settleNotesForTab(tabId);
   const rec = await getRec();
   if (rec.tabId !== tabId) return;
   if (rec.mode === "recording") stopRecording();
@@ -171,6 +218,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, change) => {
+  if (change.status === "loading") settleNotesForTab(tabId);
   const rec = await getRec();
   if (rec.tabId !== tabId) return;
   // Navigating away while drawing the box throws the overlay away with the page.
@@ -257,7 +305,19 @@ async function stopRecording() {
     sendToUI(rec.tabId, { type: "cancelled" });
     notify("Recording not saved", res?.error || "Something went wrong");
     closeOffscreenIfIdle();
+    return;
   }
+
+  // The upload is already under way; ask for the note in the meantime.
+  await chrome.storage.session.set({
+    [PENDING_PREFIX + res.jobId]: { tabId: rec.tabId, recording: true, createdAt: Date.now() },
+  });
+  const tab = await chrome.tabs.get(rec.tabId).catch(() => null);
+  const shown = await promptNote(tab, res.jobId, {
+    kind: "recording",
+    label: hostOf(rec.sourceUrl) || "Screen recording",
+  });
+  if (!shown) finishNote(res.jobId, { note: null });
 }
 
 async function cancelRecording() {
@@ -270,8 +330,13 @@ async function cancelRecording() {
 
 // Upload progress from the offscreen page → the tab's status pill (and the
 // badge, which is the fallback when the tab is gone).
-async function onJobStatus({ jobId, tabId, phase, progress, message }) {
+async function onJobStatus({ jobId, tabId, phase, progress, message, label = "recording" }) {
   const rec = await getRec();
+  if (phase === "discarded") {
+    if (rec.mode === "idle") setBadge("");
+    sendToUI(tabId, { type: "job", jobId, phase });
+    return;
+  }
   if (rec.mode === "idle") {
     if (phase === "uploading") setBadge(`${Math.round((progress || 0) * 100)}%`, "#3a3a3a");
     else if (phase === "processing" || phase === "saving") setBadge("…", "#3a3a3a");
@@ -279,8 +344,9 @@ async function onJobStatus({ jobId, tabId, phase, progress, message }) {
     else if (phase === "error") flashBadge("!", BADGE_RED);
   }
   const shown = await sendToUI(tabId, { type: "job", jobId, phase, progress, message });
-  if (!shown && phase === "done") notify("Saved!", "Recording sent to your moodboard ✅");
-  if (!shown && phase === "error") notify("Recording not saved", message || "Upload failed ❌");
+  const what = label === "recording" ? "Recording" : "Item";
+  if (!shown && phase === "done") notify("Saved!", `${what} sent to your moodboard ✅`);
+  if (!shown && phase === "error") notify(`${what} not saved`, message || "Upload failed ❌");
 }
 
 // ─── Plumbing ───────────────────────────────────────────────────────────────

@@ -1,8 +1,9 @@
-// In-page UI for "record an area", injected on demand by background.js.
+// In-page UI for the extension, injected on demand by background.js.
 //
 //   select     dim the page, drag a box (or move the last one), Enter/Record
 //   recording  thin outline just outside the box + a stop chip
-//   status     small pill in the top-right while a recording uploads
+//   note       "why are you saving this?" popup shown before every save
+//   status     small pill in the top-right while something saves/uploads
 //
 // Everything lives in a closed shadow root inside a top-layer popover, so page
 // styles can't reach it and it sits above the page's own dialogs and popovers.
@@ -144,7 +145,67 @@
     }
     .muted { color: rgba(255, 255, 255, 0.5); }
 
+    /* ── Note popup ────────────────────────────────────────────── */
+    .note-scrim {
+      position: fixed; inset: 0; pointer-events: auto;
+      display: flex; justify-content: center; align-items: flex-start;
+      padding: min(18vh, 160px) 16px 16px;
+      background: rgba(0, 0, 0, 0.3);
+      animation: fade-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .note-card {
+      width: min(400px, 100%);
+      padding: 12px;
+      background: rgba(24, 24, 27, 0.97);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+      animation: card-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .note-scrim.out { animation: fade-out 140ms ease-in forwards; }
+    .note-scrim.out .note-card { animation: card-out 140ms ease-in forwards; }
+    .note-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; min-width: 0; }
+    .note-thumb {
+      width: 40px; height: 40px; flex: none; border-radius: 8px; overflow: hidden;
+      display: grid; place-items: center;
+      background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.7);
+      font-size: 16px; font-weight: 600;
+    }
+    .note-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .note-thumb .dot { width: 10px; height: 10px; }
+    .note-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .note-title { font-size: 13px; font-weight: 600; color: #fff; }
+    .note-sub {
+      font-size: 11px; font-weight: 400; color: rgba(255, 255, 255, 0.5);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .note-card textarea {
+      display: block; width: 100%; min-height: 76px; max-height: 40vh; resize: none;
+      padding: 10px 12px; border-radius: 10px; outline: none;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #fff; caret-color: #fff;
+      font: 400 14px/1.45 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+    .note-card textarea::placeholder { color: rgba(255, 255, 255, 0.35); }
+    .note-card textarea:focus { border-color: rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.08); }
+    .note-foot { display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin-top: 10px; }
+    .note-foot button {
+      display: flex; align-items: center; gap: 6px;
+      height: 30px; padding: 0 12px; border-radius: 999px;
+      transition: background-color 120ms ease, transform 120ms ease;
+    }
+    .note-foot button:hover { background: rgba(255, 255, 255, 0.08); }
+    .note-foot button:active { transform: scale(0.97); }
+    .note-foot .save { background: rgba(255, 255, 255, 0.95); color: #111; padding-right: 8px; }
+    .note-foot .save:hover { background: #fff; }
+    .note-foot .save kbd { background: rgba(0, 0, 0, 0.08); color: rgba(0, 0, 0, 0.5); }
+
     @keyframes fade-in { from { opacity: 0; } }
+    @keyframes fade-out { to { opacity: 0; } }
+    @keyframes card-in { from { opacity: 0; translate: 0 8px; scale: 0.98; } }
+    @keyframes card-out { to { opacity: 0; translate: 0 4px; scale: 0.98; } }
     @keyframes pop-in { from { opacity: 0; scale: 0.96; } }
     @keyframes pulse { to { opacity: 0.35; } }
     @keyframes spin { to { transform: rotate(270deg); } }
@@ -178,6 +239,16 @@
   }
   const root = el("div", "root");
   shadow.append(root);
+
+  // Typing in the note popup must not reach the page: sites with keyboard
+  // shortcuts (YouTube's k/j/l, for one) would otherwise act on every key,
+  // because from outside the shadow root the event looks like it came from a
+  // plain element, not a text field.
+  for (const type of ["keydown", "keyup", "keypress", "input", "beforeinput"]) {
+    host.addEventListener(type, (e) => {
+      if (noteState) e.stopPropagation();
+    });
+  }
 
   function mount() {
     if (!host.isConnected) document.documentElement.append(host);
@@ -437,6 +508,108 @@
     recording = null;
   }
 
+  // ─── Note popup ───────────────────────────────────────────────────────────
+
+  let noteState = null; // { requestId, scrim, textarea }
+
+  // preview: { kind: text|image|video|screenshot|recording|link, src?, label? }
+  function showNotePrompt(requestId, preview = {}) {
+    // A second save while one popup is open: keep what was typed in the first.
+    if (noteState) submitNote();
+    mount();
+
+    const scrim = el("div", "note-scrim");
+    const card = el("div", "note-card");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", "Add a note");
+
+    const head = el("div", "note-head");
+    const thumb = el("div", "note-thumb");
+    if (preview.src && (preview.kind === "image" || preview.kind === "screenshot")) {
+      const img = el("img");
+      img.src = preview.src;
+      img.alt = "";
+      thumb.append(img);
+    } else if (preview.kind === "recording") {
+      thumb.append(el("span", "dot"));
+    } else {
+      thumb.textContent = { text: "“", video: "▶", link: "↗" }[preview.kind] || "＋";
+    }
+    const meta = el("div", "note-meta");
+    const title = el("div", "note-title");
+    title.textContent =
+      { recording: "Save recording", text: "Save quote", screenshot: "Save screenshot" }[preview.kind] ||
+      "Save to webmark";
+    const sub = el("div", "note-sub");
+    sub.textContent = preview.label || "";
+    meta.append(title, sub);
+    head.append(thumb, meta);
+
+    const textarea = el("textarea");
+    textarea.placeholder = "Why are you saving this?";
+    textarea.rows = 3;
+    textarea.maxLength = 2000;
+    textarea.addEventListener("input", () => {
+      textarea.style.height = "auto";
+      textarea.style.height = `${textarea.scrollHeight + 2}px`;
+    });
+
+    const foot = el("div", "note-foot");
+    const cancelBtn = el("button", "cancel", `Cancel <kbd>esc</kbd>`);
+    const saveBtn = el("button", "save", `Save <kbd>↵</kbd>`);
+    foot.append(cancelBtn, saveBtn);
+
+    card.append(head, textarea, foot);
+    scrim.append(card);
+    root.append(scrim);
+
+    noteState = { requestId, scrim, textarea };
+
+    cancelBtn.addEventListener("click", cancelNote);
+    saveBtn.addEventListener("click", submitNote);
+    card.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cancelNote();
+      } else if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        submitNote();
+      }
+    });
+    // Keep focus in the popup: clicking the dimmed page just refocuses it.
+    scrim.addEventListener("pointerdown", (e) => {
+      if (e.target === scrim) {
+        e.preventDefault();
+        textarea.focus();
+      }
+    });
+    requestAnimationFrame(() => textarea.focus({ preventScroll: true }));
+  }
+
+  function closeNote() {
+    const state = noteState;
+    noteState = null;
+    if (!state) return;
+    state.scrim.classList.add("out");
+    setTimeout(() => state.scrim.remove(), 150);
+  }
+
+  function submitNote() {
+    if (!noteState) return;
+    const { requestId, textarea } = noteState;
+    const note = textarea.value.trim() || null;
+    closeNote();
+    send({ type: "note-submit", requestId, note });
+  }
+
+  function cancelNote() {
+    if (!noteState) return;
+    const { requestId } = noteState;
+    closeNote();
+    send({ type: "note-cancel", requestId });
+  }
+
   // ─── Upload status pill ───────────────────────────────────────────────────
 
   const jobs = new Map(); // jobId -> { phase, progress, message }
@@ -458,6 +631,10 @@
 
   function onJob({ jobId, phase, progress, message }) {
     if (jobId !== PENDING) jobs.delete(PENDING);
+    if (phase === "discarded") {
+      jobs.delete(jobId);
+      return renderPill();
+    }
     jobs.set(jobId, { phase, progress: progress ?? jobs.get(jobId)?.progress ?? 0, message });
     renderPill();
     if (phase === "done" || phase === "error") {
@@ -505,7 +682,7 @@
       const pct = Math.round(current.progress * 100);
       pill.innerHTML = `${ring(current.progress)}<span>${count}Uploading <span class="muted pct">${pct}%</span></span>`;
     } else if (kind === "processing") {
-      pill.innerHTML = `${ring(0.25)}<span>${count}Processing</span>`;
+      pill.innerHTML = `${ring(0.25)}<span>${count}${current.phase === "saving" ? "Saving" : "Processing"}</span>`;
     } else if (kind === "done") {
       pill.innerHTML = `<svg class="check" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8"/><path d="M4.75 8.25l2.25 2.25 4.25-4.75"/></svg><span>Saved to webmark</span>`;
     } else {
@@ -554,6 +731,9 @@
         break;
       case "job":
         onJob(msg);
+        break;
+      case "note-prompt":
+        showNotePrompt(msg.requestId, msg.preview);
         break;
     }
   });
