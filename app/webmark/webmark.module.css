@@ -144,6 +144,7 @@
 
 .grid video {
   width: 100%;
+  height: auto;
   border-radius: 6px;
   display: block;
   transition: box-shadow 0.2s ease;
@@ -311,6 +312,213 @@
   pointer-events: auto;
 }
 
+/* Lightbox video: the video plus frame-by-frame controls underneath. Sizes
+   use viewport units because this wrapper shrinks to fit its contents. */
+.lightboxVideoFrame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 90vw;
+  pointer-events: none;
+}
+
+/* Fills the space available whatever the video's own size, so a recording of
+   a tiny area is blown up enough to study: as wide as fits in 90vw, unless
+   that would be taller than the space above the controls. --aspect (width /
+   height) is set inline; until it's known, width falls back to auto. */
+.lightboxVideo {
+  display: block;
+  width: min(90vw, calc((80vh - 56px) * var(--aspect)));
+  height: auto;
+  max-width: 90vw;
+  max-height: calc(80vh - 56px);
+  object-fit: contain;
+  box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.videoControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(720px, 90vw);
+  height: 42px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: var(--font-inter), sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.controlButton {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.controlButton:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+}
+
+.controlButton:active {
+  transform: scale(0.94);
+}
+
+.controlButton svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.stepGroup {
+  display: flex;
+}
+
+.stepGroup svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The whole 30px-tall strip is the hit area; the visible track is 4px. */
+.timeline {
+  position: relative;
+  flex: 1;
+  min-width: 80px;
+  height: 30px;
+  margin: 0 8px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.timelineTrack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.timelineFill {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.9);
+  transform-origin: left center;
+}
+
+.timelineThumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  transform: scale(0);
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.timeline:hover .timelineThumb,
+.timelineActive .timelineThumb {
+  transform: scale(1);
+}
+
+.readout {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 104px;
+  flex: none;
+  white-space: nowrap;
+}
+
+.readoutMuted {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.speeds {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.speed {
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.45);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.speed:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.speedActive,
+.speedActive:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: white;
+}
+
+.sourceLink {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 160px;
+  padding: 0 8px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 120ms ease;
+}
+
+.sourceLink:hover {
+  color: white;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .controlButton,
+  .timelineThumb {
+    transition: none;
+  }
+}
+
 /* Password screen */
 .passwordScreen {
   position: fixed;
@@ -367,6 +575,22 @@
 
   .column {
     width: 100%;
+  }
+
+  .videoControls {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 4px 6px;
+  }
+
+  .timeline {
+    order: -1;
+    flex-basis: 100%;
+    margin: 0 6px;
+  }
+
+  .sourceLink {
+    display: none;
   }
 
   .domainPopup {

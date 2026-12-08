@@ -2,6 +2,10 @@ import { v2 as cloudinary } from 'cloudinary';
 const express = require("express");
 const router = express.Router();
 const clientPromise = require("../../lib/mongoClient");
+const { FPS, cropStep, deliveryUrls, isRecordingPublicId } = require("../../lib/recordings");
+
+// Coerce an optional numeric field from the client, dropping junk.
+const positiveNumber = (v) => (Number.isFinite(v) && v > 0 ? v : null);
 
 router.post("/", async (req, res) => {
   cloudinary.config({
@@ -22,6 +26,37 @@ router.post("/", async (req, res) => {
   // Validation per type
   if (!dateImageAdded || !type) {
     return res.status(400).json({ error: "Missing fields" });
+  }
+
+  // Screen recordings were already uploaded (and transcoded) by the extension,
+  // straight to Cloudinary. All that's left is to record where they live.
+  if (type === "recording") {
+    const { publicId, version, width, height, duration, sourceUrl, crop } = req.body;
+    const step = cropStep(crop);
+    if (!isRecordingPublicId(publicId) || !/^\d+$/.test(String(version)) || step == null) {
+      return res.status(400).json({ error: "Invalid recording" });
+    }
+    try {
+      const doc = {
+        type,
+        dateImageAdded,
+        // Not `pageUrl`: on webmark that turns a tile into a link, and a
+        // recording should open in the lightbox for scrubbing instead.
+        sourceUrl: typeof sourceUrl === "string" ? sourceUrl : null,
+        pageTitle: typeof pageTitle === "string" ? pageTitle : null,
+        ...deliveryUrls(process.env.CLOUDINARY_CLOUD_NAME, publicId, version, step),
+        width: positiveNumber(width),
+        height: positiveNumber(height),
+        duration: positiveNumber(duration),
+        fps: FPS,
+      };
+      const db = (await clientPromise).db("moodboard");
+      const out = await db.collection("images").insertOne(doc);
+      return res.status(200).json({ id: out.insertedId });
+    } catch (err) {
+      console.error(err);
+      return res.status(500).json({ error: "Server error" });
+    }
   }
   if (type === "text" && !textContent) {
     return res.status(400).json({ error: "Missing textContent" });

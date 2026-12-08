@@ -1,15 +1,30 @@
 {
   "name": "Send Image to MongoDB",
-  "description": "Right-click image and send it to MongoDB",
-  "version": "1.0",
+  "description": "Right-click image and send it to MongoDB, or record an area of the page",
+  "version": "1.1",
   "manifest_version": 3,
-  "permissions": ["contextMenus", "activeTab", "tabs", "notifications"],
+  "permissions": [
+    "contextMenus",
+    "activeTab",
+    "tabs",
+    "notifications",
+    "scripting",
+    "tabCapture",
+    "offscreen",
+    "storage"
+  ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
     "default_icon": "flag.png",
-    "default_title": "Send to Moodboard"
+    "default_title": "Record an area to webmark (Alt+Shift+R)"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+R" },
+      "description": "Record an area of the page / stop recording"
+    }
   },
   "host_permissions": [
     "<all_urls>"

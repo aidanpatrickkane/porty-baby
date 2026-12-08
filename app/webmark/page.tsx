@@ -5,14 +5,24 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./webmark.module.css";
 import MorphShuffle from "./MorphShuffle";
+import VideoControls, { type VideoControlsHandle } from "./VideoControls";
 
 // A moodboard item as returned by the get-images endpoint. Items with no
 // `type` are plain images or videos (videos end in .mp4).
+// `recording` items are area recordings from the extension: a 60fps H.264
+// clip plus a poster frame and its dimensions (so the tile can reserve its
+// space before the video loads). They keep their origin in `sourceUrl`, not
+// `pageUrl`, so they open in the lightbox rather than linking away.
 type Item = {
-  type?: "text" | "youtube" | "x" | string;
+  type?: "text" | "youtube" | "x" | "recording" | string;
   imageUrl?: string;
   textContent?: string;
   pageUrl?: string;
+  sourceUrl?: string;
+  posterUrl?: string;
+  width?: number;
+  height?: number;
+  fps?: number;
 };
 
 const PASSWORD = "bananas";
@@ -141,6 +151,11 @@ export default function WebmarkPage() {
     : { duration: MORPH_DURATION, ease: EASE };
 
   const gridRef = useRef<HTMLDivElement>(null);
+  const lightboxVideoRef = useRef<HTMLVideoElement>(null);
+  // Aspect ratios read from video metadata, for videos saved without their
+  // dimensions (recordings carry them, older uploads don't). Keyed by URL.
+  const [videoAspects, setVideoAspects] = useState<Record<string, number>>({});
+  const videoControlsRef = useRef<VideoControlsHandle>(null);
 
   // Fetch the moodboard once.
   useEffect(() => {
@@ -148,10 +163,13 @@ export default function WebmarkPage() {
     (async () => {
       try {
         const res = await fetch(IMAGES_ENDPOINT);
-        const data: Item[] = await res.json();
+        // An upstream failure comes back as `{ error }`, not a list; treat it
+        // as an empty board instead of crashing the page.
+        const data: unknown = res.ok ? await res.json() : [];
         if (cancelled) return;
-        setItems(data);
-        setDisplayOrder(data);
+        if (!Array.isArray(data)) return;
+        setItems(data as Item[]);
+        setDisplayOrder(data as Item[]);
       } catch {
         // Network failure: leave the board empty rather than crashing.
       } finally {
@@ -285,20 +303,34 @@ export default function WebmarkPage() {
     setEnlargedIndex(-1);
   }, [enlargedIndex]);
 
-  // Keyboard navigation while the lightbox is open.
+  // Keyboard while the lightbox is open. On a video, ←/→ step through frames
+  // (shift for 10 at a time) and space plays/pauses; ↑/↓ always move between
+  // items, and on images ←/→ do too.
   useEffect(() => {
     if (lightboxIndex < 0) return;
+    const isVideo = isVideoUrl(displayOrder[lightboxIndex]?.imageUrl || "");
+    const go = (dir: -1 | 1) => {
+      let idx = lightboxIndex + dir;
+      while (idx >= 0 && idx < displayOrder.length && !canEnlarge(displayOrder[idx])) {
+        idx += dir;
+      }
+      if (idx >= 0 && idx < displayOrder.length) openLightbox(idx);
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") {
-        let idx = lightboxIndex - 1;
-        while (idx >= 0 && !canEnlarge(displayOrder[idx])) idx--;
-        if (idx >= 0) openLightbox(idx);
-      } else if (e.key === "ArrowRight") {
-        let idx = lightboxIndex + 1;
-        while (idx < displayOrder.length && !canEnlarge(displayOrder[idx])) {
-          idx++;
-        }
-        if (idx < displayOrder.length) openLightbox(idx);
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const controls = videoControlsRef.current;
+      if (isVideo && controls && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        controls.step((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1));
+      } else if (isVideo && controls && (e.key === " " || e.key === "k")) {
+        e.preventDefault();
+        if (!e.repeat) controls.togglePlay();
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        go(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        go(1);
       } else if (e.key === "Escape") {
         closeLightbox();
       }
@@ -391,6 +423,10 @@ export default function WebmarkPage() {
     if (isVideoUrl(url)) {
       const videoProps = {
         src: url,
+        poster: item.posterUrl,
+        // Known dimensions reserve the tile's height before the video loads.
+        width: item.width,
+        height: item.height,
         loop: true,
         autoPlay: true,
         muted: true,
@@ -470,6 +506,14 @@ export default function WebmarkPage() {
 
   const lightboxItem =
     lightboxIndex >= 0 ? displayOrder[lightboxIndex] : undefined;
+  // The lightbox scales every video up to fill the space available (see
+  // .lightboxVideo), so tiny recordings are still big enough to study. That
+  // needs the aspect ratio up front.
+  const lightboxAspect = lightboxItem
+    ? lightboxItem.width && lightboxItem.height
+      ? lightboxItem.width / lightboxItem.height
+      : videoAspects[lightboxItem.imageUrl || ""]
+    : undefined;
 
   return (
     <div className={styles.page}>
@@ -542,20 +586,49 @@ export default function WebmarkPage() {
         <AnimatePresence>
           {lightboxItem ? (
             isVideoUrl(lightboxItem.imageUrl || "") ? (
-              <motion.video
+              <motion.div
                 key="media"
-                layoutId={mediaLayoutId(lightboxIndex)}
-                layoutCrossfade={false}
-                className={styles.lightboxMedia}
-                style={{ borderRadius: MEDIA_RADIUS }}
-                transition={layoutTransition}
+                className={styles.lightboxVideoFrame}
                 exit={{ opacity: 0, transition: { duration: 0 } }}
-                src={lightboxItem.imageUrl}
-                loop
-                autoPlay
-                muted
-                playsInline
-              />
+              >
+                <motion.video
+                  ref={lightboxVideoRef}
+                  layoutId={mediaLayoutId(lightboxIndex)}
+                  layoutCrossfade={false}
+                  className={styles.lightboxVideo}
+                  style={
+                    {
+                      borderRadius: MEDIA_RADIUS,
+                      "--aspect": lightboxAspect,
+                    } as React.CSSProperties
+                  }
+                  onLoadedMetadata={(e: React.SyntheticEvent<HTMLVideoElement>) => {
+                    const { videoWidth, videoHeight, src } = e.currentTarget;
+                    if (!videoWidth || !videoHeight) return;
+                    setVideoAspects((prev) =>
+                      prev[src] ? prev : { ...prev, [src]: videoWidth / videoHeight }
+                    );
+                  }}
+                  transition={layoutTransition}
+                  src={lightboxItem.imageUrl}
+                  poster={lightboxItem.posterUrl}
+                  width={lightboxItem.width}
+                  height={lightboxItem.height}
+                  preload="auto"
+                  onClick={() => videoControlsRef.current?.togglePlay()}
+                  loop
+                  autoPlay
+                  muted
+                  playsInline
+                />
+                <VideoControls
+                  key={lightboxIndex}
+                  ref={videoControlsRef}
+                  videoRef={lightboxVideoRef}
+                  fps={lightboxItem.fps}
+                  sourceUrl={lightboxItem.sourceUrl}
+                />
+              </motion.div>
             ) : (
               <motion.img
                 key="media"

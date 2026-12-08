@@ -6,8 +6,12 @@
 // the server sidesteps CORS entirely, and the client then requests this
 // same-origin route instead.
 
-const UPSTREAM =
-  "https://beforreal-4nav9eaoy-aidans-projects-e5f3f09f.vercel.app/get-images";
+// WEBMARK_API_URL overrides the backend (e.g. http://localhost:3999 while
+// running beforreal with `vercel dev`).
+const API_BASE =
+  process.env.WEBMARK_API_URL ??
+  "https://beforreal-4nav9eaoy-aidans-projects-e5f3f09f.vercel.app";
+const UPSTREAM = `${API_BASE}/get-images`;
 
 export async function GET() {
   try {
