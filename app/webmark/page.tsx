@@ -100,7 +100,11 @@ const MORPH_DURATION = 0.32;
 const MEDIA_RADIUS = 6;
 const TEXT_RADIUS = 8;
 const NOTE_RADIUS = 10;
-const NOTE_TAB_RADIUS = 6;
+const NOTE_TAB_RADIUS = 7;
+const NOTE_TAB_ROTATE = -45;
+// Hovering the tab tips it a little further: it's its own control, separate
+// from the media (which opens the link, if there is one).
+const NOTE_TAB_HOVER_ROTATE = -57;
 
 // Text cards morph between grid and lightbox like media do. The body is its
 // own layout node so motion counter-scales it: the words keep their shape
@@ -740,7 +744,16 @@ export default function WebmarkPage() {
                       className={`${styles.noteTab} ${
                         lightboxSettled ? "" : styles.noteTabHidden
                       }`}
-                      style={{ rotate: -45, borderRadius: NOTE_TAB_RADIUS }}
+                      style={{
+                        rotate: NOTE_TAB_ROTATE,
+                        borderRadius: NOTE_TAB_RADIUS,
+                      }}
+                      // In motion rather than CSS so that clicking mid-tilt
+                      // unfolds the note from the tilted angle, with no jump.
+                      whileHover={{
+                        rotate: NOTE_TAB_HOVER_ROTATE,
+                        transition: { duration: 0.22, ease: [0.23, 1, 0.32, 1] },
+                      }}
                       transition={layoutTransition}
                       onClick={() => setNoteOpen(true)}
                       aria-label="Show note"

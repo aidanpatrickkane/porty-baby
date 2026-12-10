@@ -380,26 +380,34 @@
 
 /* The note's tab: a small white rounded square turned 45°, tucked behind the
    media's bottom-left corner. Hovering the media slides it out past the left
-   edge; clicking it unfolds the note. */
+   edge; hovering the tab itself tips it a little further, so it reads as its
+   own control rather than part of the media; clicking it unfolds the note. */
 .noteTab {
   position: absolute;
-  left: 10px;
-  bottom: 18px;
+  left: 12px;
+  bottom: 22px;
   z-index: 0;
-  width: 26px;
-  height: 26px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
   background: white;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
   cursor: pointer;
-  /* `translate`, not `transform`: motion owns transform (rotate + morph). */
+  /* `translate`, not `transform`: motion owns transform (the rotation, its
+     hover tilt, and the morph). */
   transition: translate 0.22s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .lightboxMediaWrap:hover .noteTab,
 .noteTab:focus-visible {
-  translate: -22px 0;
+  translate: -28px 0;
+}
+
+@media (hover: hover) {
+  .noteTab:hover {
+    translate: -32px 0;
+  }
 }
 
 /* Still flying in from the grid: the media isn't covering the tab yet. */
@@ -422,7 +430,8 @@
 
 .noteText {
   margin: 0;
-  font-family: var(--font-inter), sans-serif;
+  /* Same typeface as the text cards. */
+  font-family: var(--font-lora), serif;
   font-size: 15px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -432,7 +441,7 @@
 /* No hover on touch screens: keep the tab peeking and the link showing. */
 @media (hover: none) {
   .noteTab {
-    translate: -22px 0;
+    translate: -28px 0;
   }
 
   .lightboxLink {
