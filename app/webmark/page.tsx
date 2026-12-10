@@ -410,6 +410,10 @@ export default function WebmarkPage() {
         <motion.div
           className={styles.textCard}
           layoutId={mediaLayoutId(index)}
+          // Same as the image tiles below: without it motion crossfades the
+          // two copies, and once the crossfade ends it un-hides this one, so
+          // a second card pops up in the grid while the lightbox is open.
+          layoutCrossfade={false}
           transition={layoutTransition}
           onClick={() => openLightbox(index)}
           style={{
@@ -513,13 +517,20 @@ export default function WebmarkPage() {
   const renderItem = ({ item, index }: { item: Item; index: number }) => {
     const priority = index < priorityCount;
     // While its media is enlarged — or flying home — the slot has to out-rank
-    // the backdrop, or the return trip happens behind black.
-    const elevated = index === enlargedIndex || index === returningIndex;
+    // the backdrop, or the return trip happens behind black. While enlarged
+    // the slot is an empty box sitting above the backdrop, so it must let
+    // clicks through, or clicking where the tile was wouldn't close.
+    const enlarged = index === enlargedIndex;
+    const elevated = enlarged || index === returningIndex;
     return (
       <div
         key={index}
         className={styles.mediaWrapper}
-        style={elevated ? { zIndex: 1001 } : undefined}
+        style={
+          elevated
+            ? { zIndex: 1001, pointerEvents: enlarged ? "none" : undefined }
+            : undefined
+        }
       >
         {renderMedia(item, index, priority)}
       </div>
@@ -588,6 +599,7 @@ export default function WebmarkPage() {
     lightboxMedia = (
       <motion.div
         layoutId={mediaLayoutId(lightboxIndex)}
+        layoutCrossfade={false}
         className={`${styles.textCard} ${styles.lightboxText}${linkedClass}`}
         style={{ borderRadius: TEXT_RADIUS }}
         transition={layoutTransition}
